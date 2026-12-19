@@ -112,7 +112,7 @@ def synthesize_pcm(
             {
                 "parts": [
                     {
-                        "text": f"Read this Urdu text aloud clearly, warmly, and gently for a child: {vocalized_urdu}"
+                        "text": vocalized_urdu
                     }
                 ]
             }

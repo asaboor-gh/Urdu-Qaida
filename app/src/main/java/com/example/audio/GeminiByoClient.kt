@@ -1310,7 +1310,7 @@ class GeminiByoClient {
                             JSONArray().put(
                                 JSONObject().put(
                                     "text",
-                                    "Read this Urdu text aloud clearly, warmly, and gently for a child: $vocalized"
+                                    vocalized
                                 )
                             )
                         )

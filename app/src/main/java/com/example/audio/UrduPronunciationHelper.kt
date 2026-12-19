@@ -596,7 +596,12 @@ object UrduPronunciationHelper {
         "کبوتر" to "kabootar",
         "سردی" to "sardi",
         "بہار" to "bahaar",
-        "خزاں" to "khizaan"
+        "خزاں" to "khizaan",
+        "ریچھ" to "reechh",
+        "سیٹی" to "seeti",
+        "کیل" to "keel",
+        "ہونٹ" to "hont",
+        "اسٹرابیریز" to "strawberries"
     )
 
     private val wordRegex = Regex("[\\u0600-\\u06FF\\u0750-\\u077F]+")
@@ -749,7 +754,9 @@ object UrduPronunciationHelper {
 
     private val ttsOnlyOverrides: Map<String, String> = mapOf(
         "منہ" to "مُوں",
-        "مُنہ" to "مُوں"
+        "مُنہ" to "مُوں",
+        "مُوں" to "مُوں",
+        "سیب" to "سَیب"
     )
 
     /**

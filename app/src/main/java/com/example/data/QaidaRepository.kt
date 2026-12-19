@@ -1116,7 +1116,7 @@ object QaidaRepository {
         HarkatBaseLetter(
             char = "س", romanStemForTts = "s", nameUrdu = "سین", nameRomanForTts = "Seen",
             zabarWordUrdu = "سَب", zabarWordRomanForTts = "Sab", zabarMeaning = "All",
-            zerWordUrdu = "سِر", zerWordRomanForTts = "Sir", zerMeaning = "Head",
+            zerWordUrdu = "سِتارہ", zerWordRomanForTts = "Si-taa-ra", zerMeaning = "Star",
             peshWordUrdu = "سُن", peshWordRomanForTts = "Sun", peshMeaning = "Listen"
         ),
         HarkatBaseLetter(

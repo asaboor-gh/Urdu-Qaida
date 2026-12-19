@@ -207,17 +207,31 @@ object QaidaPracticeGamesContent {
         return rounds.shuffled().take(10)
     }
 
+    internal val countPickObjects: List<Pair<String, String>> = listOf(
+        "🍎" to "سیب",
+        "⭐" to "ستارے",
+        "🦋" to "تتلیاں",
+        "🌸" to "پھول",
+        "🎈" to "غبارے",
+        "🥭" to "آم",
+        "🍓" to "اسٹرابیریز",
+        "🐥" to "چوزے"
+    )
+
+    private val feminineCountItems = setOf("تتلیاں", "اسٹرابیریز")
+
+    fun countPickPromptUrdu(itemNameUrdu: String): String {
+        val quantifier = if (itemNameUrdu in feminineCountItems) "کتنی" else "کتنے"
+        return "یہ $quantifier $itemNameUrdu ہیں؟"
+    }
+
+    fun countPickPromptRoman(itemNameUrdu: String): String {
+        val quantifier = if (itemNameUrdu in feminineCountItems) "kitni" else "kitne"
+        return "Yeh $quantifier ${com.example.audio.UrduPronunciationHelper.romanFallbackForWord(itemNameUrdu)} hain?"
+    }
+
     fun buildCountAndPickDeck(): List<CountPickQuestion> {
-        val objects = listOf(
-            "🍎" to "سیب",
-            "⭐" to "ستارے",
-            "🦋" to "تتلیاں",
-            "🌸" to "پھول",
-            "🎈" to "غبارے",
-            "🥭" to "آم",
-            "🍓" to "اسٹرابیری",
-            "🐥" to "چوزے"
-        )
+        val objects = countPickObjects
         val palette = listOf(0xFF0F766E, 0xFFE11D48, 0xFF1E88E5, 0xFFD97706, 0xFF8E24AA, 0xFF16A34A)
         val numbers = QaidaRepository.urduNumbers
 

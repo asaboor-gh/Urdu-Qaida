@@ -785,9 +785,11 @@ class QaidaViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun speakSingleUrduWord(wordUrdu: String, index: Int = 2) {
+        val cleanWord = wordUrdu.trim().trimEnd('۔', '،', '؟', '!', '.', ',')
+        if (cleanWord.isBlank()) return
         speakSingle(
-            urduText = wordUrdu,
-            phoneticFallback = UrduPronunciationHelper.romanFallbackForWord(wordUrdu),
+            urduText = cleanWord,
+            phoneticFallback = UrduPronunciationHelper.romanFallbackForWord(cleanWord),
             noteIndex = index
         )
     }
@@ -1253,8 +1255,8 @@ class QaidaViewModel(application: Application) : AndroidViewModel(application) {
                 _countPickState.value = CountPickUiState(questions = fresh)
                 fresh.firstOrNull()?.let {
                     speakSingle(
-                        "یہ کتنے ${it.itemNameUrdu} ہیں؟",
-                        "Yeh kitne ${UrduPronunciationHelper.romanFallbackForWord(it.itemNameUrdu)} hain?",
+                        QaidaPracticeGamesContent.countPickPromptUrdu(it.itemNameUrdu),
+                        QaidaPracticeGamesContent.countPickPromptRoman(it.itemNameUrdu),
                         3
                     )
                 }
@@ -1471,7 +1473,10 @@ class QaidaViewModel(application: Application) : AndroidViewModel(application) {
                 speakShabashSingle(q.ttsUrdu, q.romanForTts)
                 viewModelScope.launch { progressStore.addQuizStar(1) }
             } else {
-                speakSingle(tappedWord, UrduPronunciationHelper.romanFallbackForWord(tappedWord), nextPos + 1)
+                val cleanWord = tappedWord.trim().trimEnd('۔', '،', '؟', '!', '.', ',')
+                if (cleanWord.isNotBlank()) {
+                    speakSingle(cleanWord, UrduPronunciationHelper.romanFallbackForWord(cleanWord), nextPos + 1)
+                }
             }
             _sentenceBuilderState.value = state.copy(
                 selectedScrambledIndices = updated,
@@ -1570,8 +1575,8 @@ class QaidaViewModel(application: Application) : AndroidViewModel(application) {
     fun speakCurrentCountPickPrompt() {
         val q = _countPickState.value.currentQuestion ?: return
         speakSingle(
-            "یہ کتنے ${q.itemNameUrdu} ہیں؟",
-            "Yeh kitne ${UrduPronunciationHelper.romanFallbackForWord(q.itemNameUrdu)} hain?",
+            QaidaPracticeGamesContent.countPickPromptUrdu(q.itemNameUrdu),
+            QaidaPracticeGamesContent.countPickPromptRoman(q.itemNameUrdu),
             3
         )
     }
@@ -1606,8 +1611,8 @@ class QaidaViewModel(application: Application) : AndroidViewModel(application) {
             _countPickState.value = state.copy(currentIndex = nextIdx, selectedCount = null)
             val nextQ = state.questions[nextIdx]
             speakSingle(
-                "یہ کتنے ${nextQ.itemNameUrdu} ہیں؟",
-                "Yeh kitne ${UrduPronunciationHelper.romanFallbackForWord(nextQ.itemNameUrdu)} hain?",
+                QaidaPracticeGamesContent.countPickPromptUrdu(nextQ.itemNameUrdu),
+                QaidaPracticeGamesContent.countPickPromptRoman(nextQ.itemNameUrdu),
                 3
             )
         }
@@ -1618,8 +1623,8 @@ class QaidaViewModel(application: Application) : AndroidViewModel(application) {
         _countPickState.value = CountPickUiState(questions = fresh)
         fresh.firstOrNull()?.let {
             speakSingle(
-                "یہ کتنے ${it.itemNameUrdu} ہیں؟",
-                "Yeh kitne ${UrduPronunciationHelper.romanFallbackForWord(it.itemNameUrdu)} hain?",
+                QaidaPracticeGamesContent.countPickPromptUrdu(it.itemNameUrdu),
+                QaidaPracticeGamesContent.countPickPromptRoman(it.itemNameUrdu),
                 3
             )
         }

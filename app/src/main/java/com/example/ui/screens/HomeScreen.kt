@@ -27,13 +27,12 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.Chat
 import androidx.compose.material.icons.automirrored.filled.MenuBook
 import androidx.compose.material.icons.automirrored.filled.VolumeUp
 import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.AutoStories
-import androidx.compose.material.icons.filled.Chat
 import androidx.compose.material.icons.filled.Draw
-import androidx.compose.material.icons.filled.MenuBook
 import androidx.compose.material.icons.filled.Quiz
 import androidx.compose.material.icons.filled.Shuffle
 import androidx.compose.material.icons.filled.Star
@@ -52,7 +51,6 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
-import java.util.Calendar
 import kotlin.random.Random
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -151,51 +149,51 @@ fun HomeScreen(
     onSpeakDailyWordPair: (UrduLetter, QaidaWord) -> Unit = { letter, _ -> onSpeakLetter(letter) }
 ) {
     val isDark = isSystemInDarkTheme()
-    val daySeed = remember {
-        val cal = Calendar.getInstance()
-        cal.get(Calendar.YEAR) * 1000L + cal.get(Calendar.DAY_OF_YEAR).toLong()
-    }
-    var wordOffset by rememberSaveable { mutableIntStateOf(0) }
-    var sentenceOffset by rememberSaveable { mutableIntStateOf(0) }
-
     val allWordPairs = remember {
         QaidaRepository.letters.flatMap { letter ->
             letter.words.map { word -> letter to word }
         }
     }
-    val dailyWordOrder = remember(daySeed, allWordPairs.size) {
-        allWordPairs.shuffled(Random(daySeed * 31L + 7L))
+    var wordIndex by rememberSaveable {
+        mutableIntStateOf(if (allWordPairs.isNotEmpty()) Random.nextInt(allWordPairs.size) else 0)
     }
-    val dailySentenceOrder = remember(daySeed) {
-        QaidaRepository.sentences.shuffled(Random(daySeed * 53L + 19L))
+    var sentenceIndex by rememberSaveable {
+        mutableIntStateOf(if (QaidaRepository.sentences.isNotEmpty()) Random.nextInt(QaidaRepository.sentences.size) else 0)
     }
 
-    val (featuredLetter, featuredWord) = remember(dailyWordOrder, wordOffset) {
-        dailyWordOrder[wordOffset % dailyWordOrder.size]
-    }
-    val featuredSentence = remember(dailySentenceOrder, sentenceOffset) {
-        dailySentenceOrder[sentenceOffset % dailySentenceOrder.size]
-    }
+    val safeWordIndex = wordIndex.coerceIn(0, (allWordPairs.size - 1).coerceAtLeast(0))
+    val safeSentenceIndex = sentenceIndex.coerceIn(0, (QaidaRepository.sentences.size - 1).coerceAtLeast(0))
+    val (featuredLetter, featuredWord) = allWordPairs[safeWordIndex]
+    val featuredSentence = QaidaRepository.sentences[safeSentenceIndex]
     val displayedSentence = activeGeneratedSentence ?: featuredSentence
     val aiWordMatchedLetter = remember(activeGeneratedWord) {
         activeGeneratedWord?.let { gw ->
             QaidaRepository.letters.firstOrNull { it.char == gw.letterChar }
         }
     }
+    val nextRandomIndex: (Int, Int) -> Int = { size, current ->
+        when {
+            size <= 1 -> 0
+            else -> {
+                val pick = Random.nextInt(size - 1)
+                if (pick >= current) pick + 1 else pick
+            }
+        }
+    }
     val shuffleWord: () -> Unit = {
-        if (generatedWordsCount > 0 && activeGeneratedWord == null && wordOffset % 2 == 1) {
-            onSelectGeneratedWordAt(wordOffset % generatedWordsCount)
+        if (generatedWordsCount > 0 && activeGeneratedWord == null && Random.nextBoolean()) {
+            onSelectGeneratedWordAt(Random.nextInt(generatedWordsCount))
         } else {
             onClearActiveGeneratedWord()
-            wordOffset++
+            wordIndex = nextRandomIndex(allWordPairs.size, safeWordIndex)
         }
     }
     val shuffleSentence: () -> Unit = {
-        if (generatedSentencesCount > 0 && activeGeneratedSentence == null && sentenceOffset % 2 == 1) {
-            onSelectGeneratedSentenceAt(sentenceOffset % generatedSentencesCount)
+        if (generatedSentencesCount > 0 && activeGeneratedSentence == null && Random.nextBoolean()) {
+            onSelectGeneratedSentenceAt(Random.nextInt(generatedSentencesCount))
         } else {
             onClearActiveGeneratedSentence()
-            sentenceOffset++
+            sentenceIndex = nextRandomIndex(QaidaRepository.sentences.size, safeSentenceIndex)
         }
     }
 
@@ -224,7 +222,7 @@ fun HomeScreen(
         LibraryTileSpec(
             urduTitle = "بنیادی خزانہ",
             urduSubtitle = "گنتی ۱-۲۰، اشکال، رنگ، الفاظ اور آداب",
-            icon = Icons.Filled.MenuBook,
+            icon = Icons.AutoMirrored.Filled.MenuBook,
             accentHex = 0xFFD97706,
             tag = "home_tile_counting",
             onClick = { onNavigateToLibrary(null) }
@@ -240,7 +238,7 @@ fun HomeScreen(
         LibraryTileSpec(
             urduTitle = "گپ شپ",
             urduSubtitle = "محفوظ اُردو بات چیت اور تلفظ مشق",
-            icon = Icons.Filled.Chat,
+            icon = Icons.AutoMirrored.Filled.Chat,
             accentHex = 0xFF8E24AA,
             tag = "home_tile_gup_shup",
             onClick = onNavigateToGupShup

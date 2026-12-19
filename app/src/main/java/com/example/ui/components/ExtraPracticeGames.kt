@@ -881,7 +881,7 @@ fun CountAndPickGameSection(
                 verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
                 UrduNastaliqText(
-                    text = "یہ کتنے ${q.itemNameUrdu} ہیں؟ گن کر بتائیں!",
+                    text = "${com.example.data.QaidaPracticeGamesContent.countPickPromptUrdu(q.itemNameUrdu)} گن کر بتائیں!",
                     fontSize = 18.sp,
                     fontWeight = FontWeight.Bold,
                     color = accent,

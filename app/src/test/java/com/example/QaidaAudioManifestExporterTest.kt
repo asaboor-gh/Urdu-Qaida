@@ -40,8 +40,13 @@ class QaidaAudioManifestExporterTest {
 
         // 2. Letters, phonics, words, joining examples & sample sentences
         for (letter in QaidaRepository.letters) {
-            val firstWord = letter.words.firstOrNull()
-            add("letters", if (firstWord != null) "${letter.ttsNameUrdu}، ${firstWord.ttsUrdu}" else letter.ttsNameUrdu)
+            if (letter.words.isEmpty()) {
+                add("letters", letter.ttsNameUrdu)
+            } else {
+                for (word in letter.words) {
+                    add("letters", "${letter.ttsNameUrdu}، ${word.ttsUrdu}")
+                }
+            }
             add("letters", letter.ttsNameUrdu)
             add("phonics", letter.ttsPhonicUrdu)
             for (word in letter.words) {
@@ -99,9 +104,15 @@ class QaidaAudioManifestExporterTest {
             add("jorh_torh", puzzle.ttsUrdu)
         }
 
-        // 7. Sentences
+        // 7. Sentences (full sentence + every individual tappable word chip)
         for (sentence in QaidaRepository.sentences) {
             add("sentences", sentence.ttsUrdu)
+            for (word in sentence.wordsUrdu) {
+                val cleanWord = word.trim().trimEnd('۔', '،', '؟', '!', '.', ',')
+                if (cleanWord.isNotBlank()) {
+                    add("sentence_words", cleanWord)
+                }
+            }
         }
 
         // 8. Stories (title, each line, moral)
@@ -152,8 +163,8 @@ class QaidaAudioManifestExporterTest {
         for (item in QaidaPracticeGamesContent.buildCategorySortDeck()) {
             add("games", item.ttsUrdu)
         }
-        for (q in QaidaPracticeGamesContent.buildCountAndPickDeck()) {
-            add("games", "یہ کتنے ${q.itemNameUrdu} ہیں؟")
+        for ((_, itemNameUrdu) in QaidaPracticeGamesContent.countPickObjects) {
+            add("games", QaidaPracticeGamesContent.countPickPromptUrdu(itemNameUrdu))
         }
         for (q in QaidaSyllabusContent.generateClozeQuestions()) {
             add("games", q.wordUrdu)

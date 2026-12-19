@@ -248,7 +248,7 @@ def clean_tts_pcm(pcm: bytes, sample_rate: int) -> tuple[bytes, bool]:
                 prev = s
             rms = math.sqrt(sq_sum / seg_len)
             zcr = crossings / max(1, seg_len - 1)
-            is_glitch = (clipped >= 3) or (rms >= 10500.0 and zcr >= 0.20)
+            is_glitch = (clipped >= 3) or (rms >= 13500.0 and zcr >= 0.30)
             frames.append((pos, rms, is_glitch))
 
         # Walk backwards from EOF: a trailing static burst can contain brief 15-45ms
@@ -299,6 +299,30 @@ def clean_tts_pcm(pcm: bytes, sample_rate: int) -> tuple[bytes, bool]:
     if sys.byteorder != "little":
         samples.byteswap()
     return samples.tobytes(), trimmed_burst
+
+
+def is_swallowed_pcm(pcm: bytes, sample_rate: int) -> bool:
+    """Return True if a synthesized clip is abnormally quiet/swallowed (peak 30ms RMS < 1800)."""
+    import array
+    import math
+
+    even_len = len(pcm) & ~1
+    if even_len < 4:
+        return True
+    samples = array.array("h")
+    samples.frombytes(pcm[:even_len])
+    if sys.byteorder != "little":
+        samples.byteswap()
+    step = max(1, int(sample_rate * 0.03))
+    max_rms = 0.0
+    for i in range(0, len(samples), step):
+        seg = samples[i : i + step]
+        if not seg:
+            continue
+        rms = math.sqrt(sum(x * x for x in seg) / len(seg))
+        if rms > max_rms:
+            max_rms = rms
+    return max_rms < 1800.0
 
 
 def write_wav_file(path: Path, pcm: bytes, sample_rate: int) -> None:
@@ -565,6 +589,8 @@ def process_batch_result_item(
 
     pcm, sample_rate = extracted
     pcm, trimmed_burst = clean_tts_pcm(pcm, sample_rate)
+    if is_swallowed_pcm(pcm, sample_rate):
+        return False, 0, False, f"{clip_hash[:10]}: audio swallowed/too quiet — re-run to regenerate"
     out_path = out_dir / f"{clip_hash}.{fmt}"
     encode_audio(pcm, sample_rate, out_path, fmt)
     return True, out_path.stat().st_size, trimmed_burst, clip_hash

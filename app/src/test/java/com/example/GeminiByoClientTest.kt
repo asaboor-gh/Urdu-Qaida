@@ -323,5 +323,22 @@ class GeminiByoClientTest {
         }
         assertEquals(0, remainingClipped)
     }
-}
 
+    @Test
+    fun `urdu vocalizer applies overrides before punctuation and preserves display text`() {
+        val u = com.example.audio.UrduPronunciationHelper
+        // Sentence-final Urdu full stop (۔) must not block vocalization lookup
+        assertEquals("میں نے تازہ دودھ پِیا۔", u.vocalizeForTts("میں نے تازہ دودھ پیا۔"))
+        assertEquals("میں روزانہ کِتاب پَڑھتا ہُوں۔", u.vocalizeForTts("میں روزانہ کتاب پڑھتا ہوں۔"))
+        assertEquals("گَرمی میں ٹھَنڈا پانی پِیو۔", u.vocalizeForTts("گرمی میں ٹھنڈا پانی پیو۔"))
+        // Comma (،) must not block lookup either
+        assertEquals("سَیب، اَنار", u.vocalizeForTts("سیب، انار"))
+        // TTS-only overrides keep display orthography pure
+        assertEquals("اَللّٰہ", u.vocalizeForTts("اللہ"))
+        assertEquals("اللہ", u.displayWithAerab("اللہ", true))
+        assertEquals("سَیب", u.vocalizeForTts("سیب"))
+        assertEquals("سیب", u.displayWithAerab("سیب", true))
+        assertEquals("مُوں", u.vocalizeForTts("مُوں"))
+        assertEquals("مُنہ", u.displayWithAerab("مُوں", true))
+    }
+}

@@ -604,7 +604,8 @@ object UrduPronunciationHelper {
         "اسٹرابیریز" to "strawberries"
     )
 
-    private val wordRegex = Regex("[\\u0600-\\u06FF\\u0750-\\u077F]+")
+    // Match Urdu/Arabic word tokens only (exclude punctuation like ، \u060C, ؛ \u061B, ؟ \u061F, ۔ \u06D4)
+    private val wordRegex = Regex("[\\u0620-\\u065F\\u066E-\\u06D3\\u06D5-\\u06FF\\u0750-\\u077F]+")
 
     // Display-safe orthography overrides where TTS uses a phonetic respelling (e.g., منہ -> مُوں).
     private val displayAerabOverrides: Map<String, String> = mapOf(
@@ -756,7 +757,8 @@ object UrduPronunciationHelper {
         "منہ" to "مُوں",
         "مُنہ" to "مُوں",
         "مُوں" to "مُوں",
-        "سیب" to "سَیب"
+        "سیب" to "سَیب",
+        "اللہ" to "اَللّٰہ"
     )
 
     /**

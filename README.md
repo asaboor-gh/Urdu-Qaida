@@ -29,9 +29,10 @@ An interactive, RTL-first **Urdu Qaida** Android app built with Kotlin and Jetpa
 
 ## Voice, Caching & Offline-First Design
 
-- **Offline Core**: Every lesson, letter, word, sentence, story, game, and tracing activity works completely offline using on-device Android Text-to-Speech (TTS).
-- **Exclusive Voice Mode**: Parents choose strictly between **Device TTS** or **Gemini AI Voice** (never both silently burning tokens).
-- **Persistent Two-Tier Audio Cache**: When Gemini AI voice is enabled, synthesized clips are cached in memory (24 MB LRU) and persistently on device disk (80 MB LRU under `cacheDir/gemini_tts_cache/`), keeping API usage conservative across app restarts.
+- **Bundled-First Static Lessons**: Pre-generated Gemini `Aoede` clips placed in `app/src/main/assets/qaida_audio/` always play **first** (0 ms, offline, 0 tokens) for all static lessons, stories, games, and `"شاباش!"`—even with no API key or with Device TTS selected.
+- **Offline Core**: Every unbundled or fallback phrase also works completely offline using on-device Android Text-to-Speech (TTS).
+- **Exclusive Live/Unbundled Voice Mode**: For dynamic speech (such as **Gup Shup** replies) or any unbundled clip, parents choose strictly between **Device TTS** or **Gemini AI Voice** (never both silently burning tokens).
+- **Persistent Two-Tier Audio Cache**: When Gemini AI voice is enabled for dynamic speech, synthesized clips are cached in memory (24 MB LRU) and persistently on device disk (80 MB LRU under `cacheDir/gemini_tts_cache/`), keeping API usage conservative across app restarts.
 
 ## Parent Controls & Security
 
@@ -82,16 +83,50 @@ app/src/main/java/com/example/
 ./gradlew :app:testDebugUnitTest
 ```
 
-### Bundled Offline Audio (Zero-Latency Static Lessons)
+### Bundled Offline Audio (Build Voices Inside Android Studio)
 
-Static Urdu lessons can be pre-generated once with your own Gemini API key and committed into `app/src/main/assets/qaida_audio/` so they play instantly offline with 0 tokens while keeping live Gemini for **Gup Shup chat**:
+Static Urdu lessons, stories, games, and `"شاباش!"` can be pre-generated once with your own Gemini API key (`Aoede` voice) and committed into `app/src/main/assets/qaida_audio/` so they play instantly offline with **0 tokens** while keeping live Gemini for **Gup Shup chat**.
 
-```bash
-export GEMINI_API_KEY="YOUR_GEMINI_API_KEY"
-python3 scripts/generate_qaida_audio.py --refresh
-```
+**You do not need to install Gradle separately** — Android Studio already includes it, and `scripts/qaida_audio_manifest.json` is already kept up to date in the repo.
 
-Existing clips are skipped automatically, so re-running after adding new lessons only generates new or leftover sounds. See [`scripts/README.md`](scripts/README.md) for full details.
+#### Prerequisites
+- **Python 3.9+** (standard library only — no `pip install` needed)
+- **ffmpeg** (compresses audio into tiny `.m4a` files; optional if you pass `--format wav`):
+  - macOS: `brew install ffmpeg`
+  - Windows: `winget install ffmpeg`
+  - Ubuntu/Debian: `sudo apt install ffmpeg`
+- Your own **Gemini API key** (kept only in your terminal environment — never committed to Git)
+
+#### Step 1 (Only when lessons change): Refresh the Sound Manifest
+If you added or edited Urdu text in the Kotlin curriculum:
+- **Inside Android Studio (Windows, macOS, or Linux):** Open `app/src/test/java/com/example/QaidaAudioManifestExporterTest.kt` and click the green **Run (▶)** button next to the class name. Android Studio runs its built-in Gradle and updates `scripts/qaida_audio_manifest.json`.
+- **Or on macOS / Linux terminal:** Pass `--refresh` to the Python command below (which runs `./gradlew` automatically; Windows users should use the green **Run (▶)** button in Android Studio since this repo does not include `gradlew.bat`).
+
+#### Step 2: Generate the Voices in Android Studio's Terminal
+Open the **Terminal** tab at the bottom of Android Studio and run:
+
+- **macOS / Linux:**
+  ```bash
+  export GEMINI_API_KEY="YOUR_GEMINI_API_KEY"
+  python3 scripts/generate_qaida_audio.py --dry-run   # preview count (0 API calls)
+  python3 scripts/generate_qaida_audio.py --limit 5   # test 5 clips first
+  python3 scripts/generate_qaida_audio.py             # generate all remaining clips
+  ```
+
+- **Windows (PowerShell):**
+  ```powershell
+  $env:GEMINI_API_KEY="YOUR_GEMINI_API_KEY"
+  python3 scripts/generate_qaida_audio.py --dry-run   # preview count (0 API calls)
+  python3 scripts/generate_qaida_audio.py --limit 5   # test 5 clips first
+  python3 scripts/generate_qaida_audio.py             # generate all remaining clips
+  ```
+
+#### Useful Options & Updating Later
+- **Resumable:** Already-generated files in `app/src/main/assets/qaida_audio/` are skipped automatically, so if you stop early or add new lessons later, re-running only generates missing or new clips.
+- **Categories:** Generate priority groups first, e.g. `--category praise --category letters`.
+- **Formats & Rate Limits:** Use `--format ogg` (Opus 24 kbps), `--format wav` (no `ffmpeg` needed, larger files), or `--delay 1.0` to slow requests.
+- **Clean up old clips:** Add `--prune` to remove audio files whose phrases were removed or edited.
+- **Sync back:** Commit and push `app/src/main/assets/qaida_audio/` (and `scripts/qaida_audio_manifest.json` if refreshed) to GitHub — **never** commit your API key — then sync in AI Studio or rebuild in Android Studio. See [`scripts/README.md`](scripts/README.md) for the script reference.
 
 ## Permissions Used
 

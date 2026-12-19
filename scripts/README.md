@@ -53,12 +53,16 @@ Commit and push `app/src/main/assets/qaida_audio/` (and `scripts/qaida_audio_man
 
 ## Updating Later When New Lessons Are Added
 
-Whenever you extend the Urdu curriculum and pull the latest changes from GitHub locally, run:
-```bash
-export GEMINI_API_KEY="YOUR_GEMINI_API_KEY"
-python3 scripts/generate_qaida_audio.py --refresh
-```
-- `--refresh` re-exports `scripts/qaida_audio_manifest.json` directly from the latest Kotlin curriculum via Gradle first.
-- All already-generated `.m4a` clips are skipped automatically, so only **new or changed** phrases call Gemini.
-- Add `--prune` if you also want to delete old audio files whose phrases were removed or renamed.
+Whenever you extend the Urdu curriculum and pull the latest changes from GitHub locally:
+
+1. **Refresh the manifest** (`scripts/qaida_audio_manifest.json`):
+   - **Inside Android Studio (Windows, macOS, or Linux):** Open `app/src/test/java/com/example/QaidaAudioManifestExporterTest.kt` and click the green **Run (▶)** button next to the class (uses Android Studio's built-in Gradle — no separate Gradle install needed).
+   - **Or on macOS / Linux terminal:** Pass `--refresh` to the Python command below (calls `./gradlew` automatically).
+2. **Generate only the new or changed clips** (existing `.m4a` files are skipped automatically):
+   ```bash
+   export GEMINI_API_KEY="YOUR_GEMINI_API_KEY"
+   python3 scripts/generate_qaida_audio.py --prune
+   ```
+   *(On Windows PowerShell, set the key with `$env:GEMINI_API_KEY="YOUR_GEMINI_API_KEY"` instead of `export`.)*
+- `--prune` deletes old audio files whose phrases were removed or edited.
 

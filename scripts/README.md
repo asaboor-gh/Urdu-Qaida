@@ -32,17 +32,19 @@ python3 scripts/generate_qaida_audio.py --dry-run
 python3 scripts/generate_qaida_audio.py --limit 5
 ```
 
-### 4. Generate priority clips or the entire Qaida library
-Generate just the most-heard praise & letters first:
+### 4. Generate the Entire Qaida Library (Recommended: Batch API)
+Use `--batch` to submit **all remaining clips in one Gemini Batch API job** — **50% cheaper** and bypasses the 100 requests/day synchronous limit with exact 1-to-1 clip matching:
+```bash
+python3 scripts/generate_qaida_audio.py --batch
+```
+*(You can safely press `Ctrl+C` or pass `--batch-no-wait` after submitting, then run `python3 scripts/generate_qaida_audio.py --batch-resume` later to download, clean, and encode every clip automatically.)*
+
+Or generate smaller synchronous batches by category (e.g., praise & letters):
 ```bash
 python3 scripts/generate_qaida_audio.py --category praise --category letters
 ```
-Or generate **everything** (the script is **resumable** — if stopped or rate-limited, just re-run the same command and it skips already-created files):
-```bash
-python3 scripts/generate_qaida_audio.py
-```
 
-*(Optional flags: `--format ogg` for even smaller Opus 24 kbps files, `--delay 1.0` if you hit rate limits, `--format wav` if you don't have ffmpeg installed.)*
+*(Optional flags: `--model gemini-3.8-flash-lite-tts` for the Lite TTS pool, `--format ogg` for Opus 24 kbps, `--format wav` if you don't have ffmpeg, `--force` to overwrite existing clips.)*
 
 ### 5. Push Back to GitHub & Sync
 All files are written automatically to:

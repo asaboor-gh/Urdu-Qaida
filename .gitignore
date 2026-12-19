@@ -34,4 +34,6 @@ debug.keystore.base64
 /public/assets/aistudio/
 __pycache__/
 *.pyc
+scripts/.qaida_batch_job.json
+
 

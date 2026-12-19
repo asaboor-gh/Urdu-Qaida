@@ -108,24 +108,25 @@ Open the **Terminal** tab at the bottom of Android Studio and run:
 - **macOS / Linux:**
   ```bash
   export GEMINI_API_KEY="YOUR_GEMINI_API_KEY"
-  python3 scripts/generate_qaida_audio.py --dry-run   # preview count (0 API calls)
-  python3 scripts/generate_qaida_audio.py --limit 5   # test 5 clips first
-  python3 scripts/generate_qaida_audio.py             # generate all remaining clips
+  python3 scripts/generate_qaida_audio.py --dry-run        # preview count (0 API calls)
+  python3 scripts/generate_qaida_audio.py --limit 5        # quick sync test of 5 clips
+  python3 scripts/generate_qaida_audio.py --batch          # RECOMMENDED: generate ALL remaining clips in 1 Batch API job (50% cost, bypasses 100 RPD cap)
   ```
 
 - **Windows (PowerShell):**
   ```powershell
   $env:GEMINI_API_KEY="YOUR_GEMINI_API_KEY"
-  python3 scripts/generate_qaida_audio.py --dry-run   # preview count (0 API calls)
-  python3 scripts/generate_qaida_audio.py --limit 5   # test 5 clips first
-  python3 scripts/generate_qaida_audio.py             # generate all remaining clips
+  python3 scripts/generate_qaida_audio.py --dry-run        # preview count (0 API calls)
+  python3 scripts/generate_qaida_audio.py --limit 5        # quick sync test of 5 clips
+  python3 scripts/generate_qaida_audio.py --batch          # RECOMMENDED: generate ALL remaining clips in 1 Batch API job (50% cost, bypasses 100 RPD cap)
   ```
 
+- **Resuming a Batch Job:** You can press `Ctrl+C` (or pass `--batch-no-wait`) after submitting, then come back anytime and run `python3 scripts/generate_qaida_audio.py --batch-resume` to download, clean, and encode all finished `.m4a` clips automatically.
+
 #### Useful Options & Updating Later
-- **Resumable:** Already-generated files in `app/src/main/assets/qaida_audio/` are skipped automatically, so if you stop early or add new lessons later, re-running only generates missing or new clips.
-- **Categories:** Generate priority groups first, e.g. `--category praise --category letters`.
-- **Formats & Rate Limits:** Use `--format ogg` (Opus 24 kbps), `--format wav` (no `ffmpeg` needed, larger files), or `--delay 1.0` to slow requests.
-- **Clean up old clips:** Add `--prune` to remove audio files whose phrases were removed or edited.
+- **Resumable:** Already-generated files in `app/src/main/assets/qaida_audio/` are skipped automatically, so if you add new lessons later, re-running only generates missing or new clips (pass `--force` to regenerate existing clips).
+- **Models & Formats:** Defaults to `gemini-3.8-flash-tts` and `.m4a` (AAC 32 kbps) with automatic end-of-clip static-burst trimming; use `--model gemini-3.8-flash-lite-tts`, `--format ogg` (Opus 24 kbps), or `--format wav` (no `ffmpeg` needed) if desired.
+- **Categories & Cleanup:** Filter with `--category praise --category letters`, or pass `--prune` to remove audio files whose phrases were removed or edited.
 - **Sync back:** Commit and push `app/src/main/assets/qaida_audio/` (and `scripts/qaida_audio_manifest.json` if refreshed) to GitHub — **never** commit your API key — then sync in AI Studio or rebuild in Android Studio. See [`scripts/README.md`](scripts/README.md) for the script reference.
 
 ## Permissions Used

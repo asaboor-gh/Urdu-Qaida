@@ -9,8 +9,9 @@ synthesizes compressed .m4a (AAC 32 kbps, 24 kHz mono) clips into:
 
 Usage:
     export GEMINI_API_KEY="YOUR_OWN_KEY"
-    python3 scripts/generate_qaida_audio.py --limit 5      # quick test first
-    python3 scripts/generate_qaida_audio.py                # generate all remaining clips
+    python3 scripts/generate_qaida_audio.py --limit 5      # quick real-time test (5 clips)
+    python3 scripts/generate_qaida_audio.py --batch        # RECOMMENDED: all clips in 1 Batch API job (50% cost, bypasses 100 RPD cap)
+    python3 scripts/generate_qaida_audio.py --batch-resume # check & download a submitted batch job
 
 Resumable: existing non-empty output files (in any supported audio format) are
 automatically skipped unless --force is passed.
@@ -36,6 +37,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 DEFAULT_MANIFEST = ROOT / "scripts" / "qaida_audio_manifest.json"
 DEFAULT_OUTPUT_DIR = ROOT / "app" / "src" / "main" / "assets" / "qaida_audio"
+BATCH_STATE_FILE = ROOT / "scripts" / ".qaida_batch_job.json"
 DEFAULT_MODEL = "gemini-3.8-flash-tts"
 DEFAULT_VOICE = "Aoede"
 SUPPORTED_EXTS = (".m4a", ".ogg", ".mp3", ".wav")
@@ -45,6 +47,45 @@ RETRY_SECONDS_RE = re.compile(r"(?:retry\s+in\s+|\"retryDelay\"\s*:\s*\")(\d+(?:
 
 class QuotaExhaustedError(RuntimeError):
     """Raised when the API key has exhausted its daily or plan quota."""
+
+
+def build_tts_request_payload(voice: str, vocalized_urdu: str) -> dict:
+    return {
+        "contents": [
+            {
+                "parts": [
+                    {
+                        "text": vocalized_urdu
+                    }
+                ]
+            }
+        ],
+        "generationConfig": {
+            "responseModalities": ["AUDIO"],
+            "speechConfig": {
+                "voiceConfig": {
+                    "prebuiltVoiceConfig": {
+                        "voiceName": voice,
+                    }
+                }
+            },
+        },
+    }
+
+
+def extract_pcm_from_response(raw: dict) -> tuple[bytes, int] | None:
+    candidates = raw.get("candidates") or []
+    parts = (((candidates[0] if candidates else {}).get("content") or {}).get("parts")) or []
+    for part in parts:
+        inline = part.get("inlineData") or part.get("inline_data")
+        if inline and inline.get("data"):
+            pcm = base64.b64decode(inline["data"])
+            mime = inline.get("mimeType") or inline.get("mime_type") or ""
+            match = RATE_RE.search(mime)
+            sample_rate = int(match.group(1)) if match else 24000
+            if pcm:
+                return pcm, sample_rate
+    return None
 
 
 def parse_http_429(err_body: str) -> tuple[bool, float | None, str]:
@@ -107,27 +148,7 @@ def synthesize_pcm(
     max_retries: int = 3,
 ) -> tuple[bytes, int]:
     url = f"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent"
-    payload = {
-        "contents": [
-            {
-                "parts": [
-                    {
-                        "text": vocalized_urdu
-                    }
-                ]
-            }
-        ],
-        "generationConfig": {
-            "responseModalities": ["AUDIO"],
-            "speechConfig": {
-                "voiceConfig": {
-                    "prebuiltVoiceConfig": {
-                        "voiceName": voice,
-                    }
-                }
-            },
-        },
-    }
+    payload = build_tts_request_payload(voice, vocalized_urdu)
     data = json.dumps(payload, ensure_ascii=False).encode("utf-8")
 
     for attempt in range(max_retries + 1):
@@ -169,17 +190,9 @@ def synthesize_pcm(
                 continue
             raise
 
-        candidates = raw.get("candidates") or []
-        parts = (((candidates[0] if candidates else {}).get("content") or {}).get("parts")) or []
-        for part in parts:
-            inline = part.get("inlineData")
-            if inline and inline.get("data"):
-                pcm = base64.b64decode(inline["data"])
-                mime = inline.get("mimeType", "")
-                match = RATE_RE.search(mime)
-                sample_rate = int(match.group(1)) if match else 24000
-                if pcm:
-                    return pcm, sample_rate
+        extracted = extract_pcm_from_response(raw)
+        if extracted is not None:
+            return extracted
 
         if attempt < max_retries:
             time.sleep(1.5)
@@ -340,6 +353,377 @@ def encode_audio(pcm: bytes, sample_rate: int, out_path: Path, fmt: str) -> None
         tmp_out.unlink(missing_ok=True)
 
 
+# ---------------------------------------------------------------------------
+# Gemini Batch API (50% cost, bypasses synchronous RPM/RPD caps)
+# ---------------------------------------------------------------------------
+
+def upload_jsonl_for_batch(api_key: str, jsonl_bytes: bytes, display_name: str) -> str:
+    """Upload a JSONL file via Gemini Files API resumable protocol and return its file resource name."""
+    start_url = "https://generativelanguage.googleapis.com/upload/v1beta/files"
+    meta = json.dumps({"file": {"display_name": display_name}}).encode("utf-8")
+    start_req = urllib.request.Request(
+        start_url,
+        data=meta,
+        method="POST",
+        headers={
+            "x-goog-api-key": api_key,
+            "X-Goog-Upload-Protocol": "resumable",
+            "X-Goog-Upload-Command": "start",
+            "X-Goog-Upload-Header-Content-Length": str(len(jsonl_bytes)),
+            "X-Goog-Upload-Header-Content-Type": "application/jsonl",
+            "Content-Type": "application/json; charset=UTF-8",
+        },
+    )
+    try:
+        with urllib.request.urlopen(start_req, timeout=60) as resp:
+            upload_url = resp.headers.get("X-Goog-Upload-URL") or resp.headers.get("x-goog-upload-url")
+    except urllib.error.HTTPError as err:
+        body = err.read().decode("utf-8", errors="replace")[:400]
+        raise RuntimeError(f"Files API start failed (HTTP {err.code}): {body}") from err
+
+    if not upload_url:
+        raise RuntimeError("Files API did not return an X-Goog-Upload-URL header.")
+
+    put_req = urllib.request.Request(
+        upload_url,
+        data=jsonl_bytes,
+        method="POST",
+        headers={
+            "Content-Length": str(len(jsonl_bytes)),
+            "X-Goog-Upload-Offset": "0",
+            "X-Goog-Upload-Command": "upload, finalize",
+            "Content-Type": "application/jsonl",
+        },
+    )
+    try:
+        with urllib.request.urlopen(put_req, timeout=180) as resp:
+            info = json.loads(resp.read().decode("utf-8"))
+    except urllib.error.HTTPError as err:
+        body = err.read().decode("utf-8", errors="replace")[:400]
+        raise RuntimeError(f"Files API upload failed (HTTP {err.code}): {body}") from err
+
+    file_obj = info.get("file") if isinstance(info, dict) else None
+    file_name = (file_obj or {}).get("name") or (info.get("name") if isinstance(info, dict) else None)
+    if not file_name:
+        raise RuntimeError(f"Files API upload returned unexpected payload: {str(info)[:300]}")
+    return str(file_name)
+
+
+def submit_batch_job(api_key: str, model: str, file_name: str, display_name: str) -> str:
+    """Create an async Gemini batchGenerateContent job and return its batch resource name."""
+    url = f"https://generativelanguage.googleapis.com/v1beta/models/{model}:batchGenerateContent"
+    payload = {
+        "batch": {
+            "displayName": display_name,
+            "inputConfig": {
+                "fileName": file_name,
+            },
+        }
+    }
+    req = urllib.request.Request(
+        url,
+        data=json.dumps(payload).encode("utf-8"),
+        method="POST",
+        headers={
+            "Content-Type": "application/json; charset=UTF-8",
+            "x-goog-api-key": api_key,
+        },
+    )
+    try:
+        with urllib.request.urlopen(req, timeout=60) as resp:
+            raw = json.loads(resp.read().decode("utf-8"))
+    except urllib.error.HTTPError as err:
+        body = err.read().decode("utf-8", errors="replace")[:500]
+        raise RuntimeError(f"batchGenerateContent failed (HTTP {err.code}): {body}") from err
+
+    batch_name = raw.get("name")
+    if not batch_name:
+        raise RuntimeError(f"batchGenerateContent returned no job name: {str(raw)[:300]}")
+    return str(batch_name)
+
+
+def get_batch_status(api_key: str, batch_name: str) -> dict:
+    clean_name = batch_name.lstrip("/")
+    url = f"https://generativelanguage.googleapis.com/v1beta/{clean_name}"
+    req = urllib.request.Request(
+        url,
+        method="GET",
+        headers={
+            "Content-Type": "application/json",
+            "x-goog-api-key": api_key,
+        },
+    )
+    try:
+        with urllib.request.urlopen(req, timeout=60) as resp:
+            return json.loads(resp.read().decode("utf-8"))
+    except urllib.error.HTTPError as err:
+        body = err.read().decode("utf-8", errors="replace")[:400]
+        raise RuntimeError(f"Batch status check failed (HTTP {err.code}): {body}") from err
+
+
+def extract_batch_state_and_output(status: dict) -> tuple[str, str | None, list | None, str]:
+    """
+    Parse Gemini Batch API status response across both Operation and Batch representations.
+    Returns (state_str, responses_file_name, inlined_responses, progress_text).
+    """
+    metadata = status.get("metadata") if isinstance(status.get("metadata"), dict) else {}
+    response = status.get("response") if isinstance(status.get("response"), dict) else {}
+    output = status.get("output") if isinstance(status.get("output"), dict) else {}
+    meta_output = metadata.get("output") if isinstance(metadata.get("output"), dict) else {}
+
+    state = str(
+        metadata.get("state")
+        or status.get("state")
+        or ("JOB_STATE_SUCCEEDED" if status.get("done") and not status.get("error") else "")
+        or ("JOB_STATE_FAILED" if status.get("error") else "JOB_STATE_PENDING")
+    )
+
+    stats = metadata.get("batchStats") or status.get("batchStats") or {}
+    total = stats.get("requestCount")
+    succeeded = stats.get("succeededRequestCount")
+    failed = stats.get("failedRequestCount")
+    progress_parts = []
+    if total is not None:
+        progress_parts.append(f"total={total}")
+    if succeeded is not None:
+        progress_parts.append(f"ok={succeeded}")
+    if failed is not None:
+        progress_parts.append(f"failed={failed}")
+    progress_text = f" ({', '.join(progress_parts)})" if progress_parts else ""
+
+    responses_file = (
+        response.get("responsesFile")
+        or output.get("responsesFile")
+        or meta_output.get("responsesFile")
+    )
+
+    inlined_container = (
+        response.get("inlinedResponses")
+        or output.get("inlinedResponses")
+        or meta_output.get("inlinedResponses")
+    )
+    inlined = None
+    if isinstance(inlined_container, dict):
+        inlined = inlined_container.get("inlinedResponses")
+    elif isinstance(inlined_container, list):
+        inlined = inlined_container
+
+    return state, responses_file, inlined, progress_text
+
+
+def download_batch_responses_file(api_key: str, responses_file: str, dest_path: Path) -> None:
+    clean_file = responses_file.lstrip("/")
+    url = f"https://generativelanguage.googleapis.com/download/v1beta/{clean_file}:download?alt=media"
+    req = urllib.request.Request(
+        url,
+        method="GET",
+        headers={"x-goog-api-key": api_key},
+    )
+    try:
+        with urllib.request.urlopen(req, timeout=300) as resp, dest_path.open("wb") as out_f:
+            total = 0
+            while True:
+                chunk = resp.read(1024 * 256)
+                if not chunk:
+                    break
+                out_f.write(chunk)
+                total += len(chunk)
+        print(f"Downloaded batch output ({total / (1024 * 1024):.1f} MB).")
+    except urllib.error.HTTPError as err:
+        body = err.read().decode("utf-8", errors="replace")[:400]
+        raise RuntimeError(f"Failed downloading {responses_file} (HTTP {err.code}): {body}") from err
+
+
+def process_batch_result_item(
+    item: dict,
+    fallback_key: str | None,
+    out_dir: Path,
+    fmt: str,
+) -> tuple[bool, int, bool, str]:
+    """
+    Decode, clean, and encode one batch response item.
+    Returns (ok, output_bytes, trimmed_static, label_or_error).
+    """
+    clip_hash = (
+        item.get("key")
+        or (item.get("metadata") or {}).get("key")
+        or fallback_key
+    )
+    if not clip_hash:
+        return False, 0, False, "missing key/hash"
+
+    if item.get("error"):
+        return False, 0, False, f"{clip_hash[:10]}: {str(item['error'])[:180]}"
+
+    resp_obj = item.get("response") if isinstance(item.get("response"), dict) else item
+    extracted = extract_pcm_from_response(resp_obj)
+    if extracted is None:
+        return False, 0, False, f"{clip_hash[:10]}: empty audio response"
+
+    pcm, sample_rate = extracted
+    pcm, trimmed_burst = clean_tts_pcm(pcm, sample_rate)
+    out_path = out_dir / f"{clip_hash}.{fmt}"
+    encode_audio(pcm, sample_rate, out_path, fmt)
+    return True, out_path.stat().st_size, trimmed_burst, clip_hash
+
+
+def run_batch_mode(
+    api_key: str,
+    args: argparse.Namespace,
+    pending: list[tuple[dict, Path]],
+    skipped: int,
+) -> int:
+    batch_name: str | None = None
+    ordered_keys: list[str] = []
+    out_fmt = args.format
+
+    if args.batch_resume is not None:
+        saved: dict = {}
+        if BATCH_STATE_FILE.exists():
+            try:
+                saved = json.loads(BATCH_STATE_FILE.read_text(encoding="utf-8"))
+            except Exception:
+                saved = {}
+        batch_name = args.batch_resume if args.batch_resume != "__AUTO__" else saved.get("batch_name")
+        ordered_keys = saved.get("keys") or []
+        if not args.format_explicit and saved.get("format"):
+            out_fmt = str(saved["format"])
+        if not batch_name:
+            print(
+                f"ERROR: No saved batch job found at {BATCH_STATE_FILE}.\n"
+                "Submit a new batch job with:  python3 scripts/generate_qaida_audio.py --batch\n"
+                "Or specify a batch ID:        python3 scripts/generate_qaida_audio.py --batch-resume batches/<id>",
+                file=sys.stderr,
+            )
+            return 1
+        print(f"Resuming Gemini Batch job: {batch_name} (format={out_fmt})")
+    else:
+        if not pending:
+            print("Nothing to do — all selected clips are already generated!")
+            return 0
+        lines = []
+        ordered_keys = []
+        for entry, _ in pending:
+            clip_hash = entry["hash"]
+            ordered_keys.append(clip_hash)
+            lines.append(
+                json.dumps(
+                    {
+                        "key": clip_hash,
+                        "request": build_tts_request_payload(args.voice, entry["vocalized"]),
+                    },
+                    ensure_ascii=False,
+                )
+            )
+        jsonl_bytes = ("\n".join(lines) + "\n").encode("utf-8")
+        display_name = f"urdu-qaida-{len(pending)}-clips"
+
+        print(f"Uploading batch JSONL ({len(pending)} clip(s), {len(jsonl_bytes) / 1024:.1f} KB)...")
+        file_name = upload_jsonl_for_batch(api_key, jsonl_bytes, display_name)
+        print(f"Uploaded input file: {file_name}")
+
+        print(f"Submitting Gemini Batch API job on model={args.model} (50% cost, async)...")
+        batch_name = submit_batch_job(api_key, args.model, file_name, display_name)
+        BATCH_STATE_FILE.write_text(
+            json.dumps(
+                {
+                    "batch_name": batch_name,
+                    "input_file": file_name,
+                    "model": args.model,
+                    "voice": args.voice,
+                    "format": out_fmt,
+                    "count": len(ordered_keys),
+                    "keys": ordered_keys,
+                    "submitted_at": time.strftime("%Y-%m-%d %H:%M:%S"),
+                },
+                indent=2,
+            ),
+            encoding="utf-8",
+        )
+        print(f"Batch job created: {batch_name}")
+        print(f"Saved job state to: {BATCH_STATE_FILE} (gitignored)")
+        if args.batch_no_wait:
+            print("\nYou can check progress & download anytime with:")
+            print("  python3 scripts/generate_qaida_audio.py --batch-resume")
+            return 0
+
+    print("Polling batch status (safe to press Ctrl+C anytime and resume later with --batch-resume)...")
+    while True:
+        status = get_batch_status(api_key, batch_name)
+        state, responses_file, inlined, progress_text = extract_batch_state_and_output(status)
+        now = time.strftime("%H:%M:%S")
+        print(f"  [{now}] {state}{progress_text}", flush=True)
+
+        if state in ("JOB_STATE_SUCCEEDED", "STATE_SUCCEEDED") or (status.get("done") and not status.get("error")):
+            break
+        if state in ("JOB_STATE_FAILED", "STATE_FAILED", "JOB_STATE_CANCELLED", "STATE_CANCELLED", "JOB_STATE_EXPIRED", "STATE_EXPIRED") or status.get("error"):
+            err_detail = status.get("error") or status
+            print(f"ERROR: Batch job ended in {state}: {str(err_detail)[:500]}", file=sys.stderr)
+            return 1
+        time.sleep(max(5.0, args.poll_interval))
+
+    generated = 0
+    trimmed_count = 0
+    total_bytes = 0
+    failed_items: list[str] = []
+
+    if responses_file:
+        with tempfile.NamedTemporaryFile(suffix=".jsonl", delete=False) as tf:
+            tmp_jsonl = Path(tf.name)
+        try:
+            print(f"Downloading results from {responses_file}...")
+            download_batch_responses_file(api_key, responses_file, tmp_jsonl)
+            print("Decoding, cleaning tail static, and encoding audio clips...")
+            with tmp_jsonl.open("r", encoding="utf-8") as fh:
+                for line_idx, raw_line in enumerate(fh):
+                    line = raw_line.strip()
+                    if not line:
+                        continue
+                    item = json.loads(line)
+                    fb_key = ordered_keys[line_idx] if line_idx < len(ordered_keys) else None
+                    ok, size, trimmed, msg = process_batch_result_item(item, fb_key, args.out, out_fmt)
+                    if ok:
+                        generated += 1
+                        total_bytes += size
+                        if trimmed:
+                            trimmed_count += 1
+                        if generated % 50 == 0:
+                            print(f"  Encoded {generated} clips ({total_bytes / (1024 * 1024):.2f} MB)...", flush=True)
+                    else:
+                        failed_items.append(msg)
+        finally:
+            tmp_jsonl.unlink(missing_ok=True)
+    elif inlined is not None:
+        for line_idx, item in enumerate(inlined):
+            fb_key = ordered_keys[line_idx] if line_idx < len(ordered_keys) else None
+            ok, size, trimmed, msg = process_batch_result_item(item, fb_key, args.out, out_fmt)
+            if ok:
+                generated += 1
+                total_bytes += size
+                if trimmed:
+                    trimmed_count += 1
+            else:
+                failed_items.append(msg)
+    else:
+        print(f"ERROR: Batch succeeded but no responsesFile or inlinedResponses found: {str(status)[:400]}", file=sys.stderr)
+        return 1
+
+    print(
+        f"\nBatch complete! Encoded {generated} new clip(s) ({total_bytes / (1024 * 1024):.2f} MB), "
+        f"cleaned static tail on {trimmed_count}, skipped {skipped}, failed {len(failed_items)}."
+    )
+    if failed_items:
+        for msg in failed_items[:10]:
+            print(f"  FAILED: {msg}")
+        if len(failed_items) > 10:
+            print(f"  ... and {len(failed_items) - 10} more")
+        print("Re-run with --batch (or normal mode) to retry only the missing clips.")
+        return 1
+
+    BATCH_STATE_FILE.unlink(missing_ok=True)
+    return 0
+
+
 def find_existing_clip(out_dir: Path, clip_hash: str) -> Path | None:
     """Return an existing non-empty bundled clip in any supported format, if present."""
     for ext in SUPPORTED_EXTS:
@@ -378,14 +762,14 @@ def main() -> int:
         help=f"Gemini TTS model ID (default: {DEFAULT_MODEL}; fast/cheaper option: gemini-3.8-flash-lite-tts)",
     )
     parser.add_argument("--voice", default=DEFAULT_VOICE)
-    parser.add_argument("--format", choices=["m4a", "ogg", "wav"], default="m4a",
+    parser.add_argument("--format", choices=["m4a", "ogg", "wav"], default=None,
                         help="Output format (m4a = AAC 32kbps, universal on Android 7+; ogg = Opus 24kbps)")
     parser.add_argument("--category", action="append", default=None,
                         help="Only generate matching category (repeatable, e.g. --category praise --category letters)")
     parser.add_argument("--limit", type=int, default=0,
                         help="Max number of NEW clips to generate in this run (0 = all)")
     parser.add_argument("--delay", type=float, default=0.5,
-                        help="Seconds to pause between API calls to stay polite with rate limits")
+                        help="Seconds to pause between synchronous API calls to stay polite with rate limits")
     parser.add_argument("--force", action="store_true",
                         help="Re-generate clips even if an audio file already exists for that hash")
     parser.add_argument("--refresh", action="store_true",
@@ -394,7 +778,19 @@ def main() -> int:
                         help="Delete audio files in --out whose hash is no longer in the manifest")
     parser.add_argument("--dry-run", action="store_true",
                         help="List what would be generated without calling Gemini")
+    parser.add_argument("--batch", action="store_true",
+                        help="Submit all pending clips as ONE Gemini Batch API job (50%% cost, bypasses 100 RPD cap)")
+    parser.add_argument("--batch-no-wait", action="store_true",
+                        help="With --batch, submit the job and exit immediately (resume later with --batch-resume)")
+    parser.add_argument("--batch-resume", nargs="?", const="__AUTO__", default=None, metavar="BATCH_NAME",
+                        help="Poll & download a previously submitted Gemini Batch job (defaults to saved job)")
+    parser.add_argument("--poll-interval", type=float, default=20.0,
+                        help="Seconds between Batch API status checks (default: 20)")
     args = parser.parse_args()
+
+    args.format_explicit = args.format is not None
+    if args.format is None:
+        args.format = "m4a"
 
     if args.refresh:
         refresh_manifest_via_gradle()
@@ -448,7 +844,8 @@ def main() -> int:
 
     print(f"Manifest entries selected: {len(entries)}")
     print(f"Already generated (skipped): {skipped}")
-    print(f"To generate now: {len(pending)}  (model={args.model}, voice={args.voice}, format={args.format})")
+    mode_label = "BATCH API (50% cost)" if (args.batch or args.batch_resume is not None) else "sync"
+    print(f"To generate now: {len(pending)}  (mode={mode_label}, model={args.model}, voice={args.voice}, format={args.format})")
     print(f"Output directory: {args.out}")
 
     if args.dry_run:
@@ -456,10 +853,6 @@ def main() -> int:
             print(f"  [{entry.get('category', 'general')}] {out_path.name}  <=  {entry['vocalized']}")
         if len(pending) > 15:
             print(f"  ... and {len(pending) - 15} more")
-        return 0
-
-    if not pending:
-        print("Nothing to do — all selected clips are already generated!")
         return 0
 
     api_key = os.environ.get("GEMINI_API_KEY", "").strip()
@@ -472,6 +865,13 @@ def main() -> int:
             file=sys.stderr,
         )
         return 1
+
+    if args.batch or args.batch_resume is not None:
+        return run_batch_mode(api_key, args, pending, skipped)
+
+    if not pending:
+        print("Nothing to do — all selected clips are already generated!")
+        return 0
 
     generated = 0
     failed = []
@@ -503,12 +903,11 @@ def main() -> int:
     print(f"\nDone! Generated {generated} new clip(s) ({total_bytes / (1024 * 1024):.2f} MB), skipped {skipped}, failed {len(failed)}.")
     if stopped_by_quota:
         print(
-            "\nStopped early because your Gemini API key hit its quota or billing limit for this TTS model.\n"
-            "What you can do:\n"
-            "  1. Check your quota & billing tier at https://aistudio.google.com/rate-limit\n"
-            "     (Gemini 3.8 TTS models cost ~$0.20-$0.30 total for all 862 clips once billing is enabled).\n"
-            "  2. Or try the lighter TTS model:  --model gemini-3.8-flash-lite-tts\n"
-            "  3. Already-generated clips are saved safely — just re-run later to resume from where it stopped."
+            "\nStopped early because your Gemini API key hit its synchronous daily request cap (RPD).\n"
+            "Recommended fix — run all remaining clips in ONE Gemini Batch API job (50% cost, bypasses 100 RPD cap):\n"
+            "  python3 scripts/generate_qaida_audio.py --batch\n"
+            "Or try the separate Lite TTS daily pool:\n"
+            "  python3 scripts/generate_qaida_audio.py --model gemini-3.8-flash-lite-tts"
         )
         return 2
     if failed:

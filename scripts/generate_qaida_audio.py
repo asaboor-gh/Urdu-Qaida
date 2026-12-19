@@ -12,7 +12,8 @@ Usage:
     python3 scripts/generate_qaida_audio.py --limit 5      # quick test first
     python3 scripts/generate_qaida_audio.py                # generate all remaining clips
 
-Resumable: existing non-empty output files are automatically skipped.
+Resumable: existing non-empty output files (in any supported audio format) are
+automatically skipped unless --force is passed.
 No API key is ever hardcoded or written to disk by this script.
 """
 
@@ -35,9 +36,66 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 DEFAULT_MANIFEST = ROOT / "scripts" / "qaida_audio_manifest.json"
 DEFAULT_OUTPUT_DIR = ROOT / "app" / "src" / "main" / "assets" / "qaida_audio"
-DEFAULT_MODEL = "gemini-2.5-flash-preview-tts"
+DEFAULT_MODEL = "gemini-3.8-flash-tts"
 DEFAULT_VOICE = "Aoede"
+SUPPORTED_EXTS = (".m4a", ".ogg", ".mp3", ".wav")
 RATE_RE = re.compile(r"rate=(\d+)")
+RETRY_SECONDS_RE = re.compile(r"(?:retry\s+in\s+|\"retryDelay\"\s*:\s*\")(\d+(?:\.\d+)?)s", re.IGNORECASE)
+
+
+class QuotaExhaustedError(RuntimeError):
+    """Raised when the API key has exhausted its daily or plan quota."""
+
+
+def parse_http_429(err_body: str) -> tuple[bool, float | None, str]:
+    """
+    Inspect a Gemini HTTP 429 JSON error body.
+    Returns (is_hard_quota, retry_after_seconds, readable_message).
+    """
+    message = err_body.strip()
+    retry_after: float | None = None
+    is_hard_quota = False
+    quota_ids: list[str] = []
+
+    try:
+        parsed = json.loads(err_body)
+        err_obj = parsed.get("error") if isinstance(parsed, dict) else None
+        if isinstance(err_obj, dict):
+            message = str(err_obj.get("message") or message).strip()
+            details = err_obj.get("details") or []
+            for detail in details:
+                if not isinstance(detail, dict):
+                    continue
+                if "retryDelay" in detail:
+                    m = re.match(r"(\d+(?:\.\d+)?)s", str(detail["retryDelay"]).strip())
+                    if m:
+                        retry_after = float(m.group(1))
+                for violation in detail.get("violations") or []:
+                    if isinstance(violation, dict):
+                        qid = str(violation.get("quotaId") or "")
+                        if qid:
+                            quota_ids.append(qid)
+                        if "PerDay" in qid or "Daily" in qid:
+                            is_hard_quota = True
+    except Exception:
+        pass
+
+    if retry_after is None:
+        m = RETRY_SECONDS_RE.search(err_body)
+        if m:
+            retry_after = float(m.group(1))
+
+    lower_msg = message.lower()
+    if "limit: 0" in lower_msg or "per day" in lower_msg or "free_tier" in " ".join(quota_ids).lower():
+        if retry_after is None or retry_after > 120:
+            is_hard_quota = True
+    if "exceeded your current quota" in lower_msg and (retry_after is None or retry_after > 120):
+        is_hard_quota = True
+
+    summary = message.splitlines()[0] if message else "HTTP 429 quota/rate limit exceeded"
+    if quota_ids:
+        summary = f"{summary} [{', '.join(quota_ids)}]"
+    return is_hard_quota, retry_after, summary
 
 
 def synthesize_pcm(
@@ -45,8 +103,8 @@ def synthesize_pcm(
     model: str,
     voice: str,
     vocalized_urdu: str,
-    timeout_s: int = 30,
-    max_retries: int = 4,
+    timeout_s: int = 35,
+    max_retries: int = 3,
 ) -> tuple[bytes, int]:
     url = f"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent"
     payload = {
@@ -86,17 +144,27 @@ def synthesize_pcm(
             with urllib.request.urlopen(req, timeout=timeout_s) as resp:
                 raw = json.loads(resp.read().decode("utf-8"))
         except urllib.error.HTTPError as err:
-            err_body = err.read().decode("utf-8", errors="replace")[:200]
-            if err.code in (429, 500, 502, 503, 504) and attempt < max_retries:
+            err_body = err.read().decode("utf-8", errors="replace")
+            if err.code == 429:
+                is_hard_quota, retry_after, summary = parse_http_429(err_body)
+                if is_hard_quota:
+                    raise QuotaExhaustedError(summary) from err
+                if attempt < max_retries:
+                    wait_s = (retry_after + 2.0) if retry_after is not None else min(65.0, 12.0 * (2 ** attempt))
+                    print(f"\n  [rate limit {attempt + 1}/{max_retries}] waiting {wait_s:.0f}s...", end=" ", flush=True)
+                    time.sleep(wait_s)
+                    continue
+                raise QuotaExhaustedError(summary) from err
+            if err.code in (500, 502, 503, 504) and attempt < max_retries:
                 backoff = min(20.0, 2.0 * (2 ** attempt))
-                print(f"  [retry {attempt + 1}/{max_retries}] HTTP {err.code} — waiting {backoff:.0f}s...")
+                print(f"\n  [retry {attempt + 1}/{max_retries}] HTTP {err.code} — waiting {backoff:.0f}s...", end=" ", flush=True)
                 time.sleep(backoff)
                 continue
-            raise RuntimeError(f"HTTP {err.code}: {err_body}") from err
+            raise RuntimeError(f"HTTP {err.code}: {err_body[:300]}") from err
         except Exception as err:
             if attempt < max_retries:
                 backoff = min(12.0, 1.5 * (2 ** attempt))
-                print(f"  [retry {attempt + 1}/{max_retries}] {err} — waiting {backoff:.1f}s...")
+                print(f"\n  [retry {attempt + 1}/{max_retries}] {err} — waiting {backoff:.1f}s...", end=" ", flush=True)
                 time.sleep(backoff)
                 continue
             raise
@@ -173,6 +241,15 @@ def encode_audio(pcm: bytes, sample_rate: int, out_path: Path, fmt: str) -> None
         tmp_out.unlink(missing_ok=True)
 
 
+def find_existing_clip(out_dir: Path, clip_hash: str) -> Path | None:
+    """Return an existing non-empty bundled clip in any supported format, if present."""
+    for ext in SUPPORTED_EXTS:
+        candidate = out_dir / f"{clip_hash}{ext}"
+        if candidate.exists() and candidate.stat().st_size > 128:
+            return candidate
+    return None
+
+
 def refresh_manifest_via_gradle() -> bool:
     gradlew = ROOT / ("gradlew.bat" if os.name == "nt" else "gradlew")
     if not gradlew.exists():
@@ -196,7 +273,11 @@ def main() -> int:
     parser = argparse.ArgumentParser(description="Generate bundled Gemini Urdu Qaida audio clips.")
     parser.add_argument("--manifest", type=Path, default=DEFAULT_MANIFEST)
     parser.add_argument("--out", type=Path, default=DEFAULT_OUTPUT_DIR)
-    parser.add_argument("--model", default=DEFAULT_MODEL)
+    parser.add_argument(
+        "--model",
+        default=DEFAULT_MODEL,
+        help=f"Gemini TTS model ID (default: {DEFAULT_MODEL}; fast/cheaper option: gemini-3.8-flash-lite-tts)",
+    )
     parser.add_argument("--voice", default=DEFAULT_VOICE)
     parser.add_argument("--format", choices=["m4a", "ogg", "wav"], default="m4a",
                         help="Output format (m4a = AAC 32kbps, universal on Android 7+; ogg = Opus 24kbps)")
@@ -206,6 +287,8 @@ def main() -> int:
                         help="Max number of NEW clips to generate in this run (0 = all)")
     parser.add_argument("--delay", type=float, default=0.5,
                         help="Seconds to pause between API calls to stay polite with rate limits")
+    parser.add_argument("--force", action="store_true",
+                        help="Re-generate clips even if an audio file already exists for that hash")
     parser.add_argument("--refresh", action="store_true",
                         help="Re-export scripts/qaida_audio_manifest.json from the app curriculum via Gradle first")
     parser.add_argument("--prune", action="store_true",
@@ -237,7 +320,7 @@ def main() -> int:
     if args.prune and args.out.exists():
         pruned = 0
         for p in args.out.iterdir():
-            if p.is_file() and p.suffix.lower() in (".m4a", ".ogg", ".mp3", ".wav"):
+            if p.is_file() and p.suffix.lower() in SUPPORTED_EXTS:
                 if p.stem.lower() not in valid_hashes:
                     if args.dry_run:
                         print(f"  [would prune] {p.name}")
@@ -255,7 +338,8 @@ def main() -> int:
     skipped = 0
     for entry in entries:
         out_path = args.out / f"{entry['hash']}.{args.format}"
-        if out_path.exists() and out_path.stat().st_size > 128:
+        existing = None if args.force else find_existing_clip(args.out, entry["hash"])
+        if existing is not None:
             skipped += 1
         else:
             pending.append((entry, out_path))
@@ -293,6 +377,7 @@ def main() -> int:
     generated = 0
     failed = []
     total_bytes = 0
+    stopped_by_quota = False
     for idx, (entry, out_path) in enumerate(pending, start=1):
         label = f"[{idx}/{len(pending)}] ({entry.get('category', 'general')}) {entry['vocalized'][:40]}"
         print(f"{label} ... ", end="", flush=True)
@@ -303,6 +388,11 @@ def main() -> int:
             total_bytes += size
             generated += 1
             print(f"OK ({size / 1024:.1f} KB)")
+        except QuotaExhaustedError as err:
+            print(f"STOPPED (Quota exhausted: {err})")
+            failed.append((entry["hash"], entry["vocalized"], str(err)))
+            stopped_by_quota = True
+            break
         except Exception as err:
             print(f"FAILED ({err})")
             failed.append((entry["hash"], entry["vocalized"], str(err)))
@@ -310,6 +400,16 @@ def main() -> int:
             time.sleep(args.delay)
 
     print(f"\nDone! Generated {generated} new clip(s) ({total_bytes / (1024 * 1024):.2f} MB), skipped {skipped}, failed {len(failed)}.")
+    if stopped_by_quota:
+        print(
+            "\nStopped early because your Gemini API key hit its quota or billing limit for this TTS model.\n"
+            "What you can do:\n"
+            "  1. Check your quota & billing tier at https://aistudio.google.com/rate-limit\n"
+            "     (Gemini 3.8 TTS models cost ~$0.20-$0.30 total for all 862 clips once billing is enabled).\n"
+            "  2. Or try the lighter TTS model:  --model gemini-3.8-flash-lite-tts\n"
+            "  3. Already-generated clips are saved safely — just re-run later to resume from where it stopped."
+        )
+        return 2
     if failed:
         print("Re-run the same command to retry only the failed clips.")
         return 1

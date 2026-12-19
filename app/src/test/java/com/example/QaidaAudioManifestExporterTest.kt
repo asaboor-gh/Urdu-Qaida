@@ -191,7 +191,7 @@ class QaidaAudioManifestExporterTest {
             append("  \"version\": 1,\n")
             append("  \"cacheKeyPrefix\": \"aoede_v1_\",\n")
             append("  \"voice\": \"Aoede\",\n")
-            append("  \"model\": \"gemini-2.5-flash-preview-tts\",\n")
+            append("  \"model\": \"gemini-3.8-flash-tts\",\n")
             append("  \"count\": ${byHash.size},\n")
             append("  \"entries\": [\n")
             val entries = byHash.values.toList()

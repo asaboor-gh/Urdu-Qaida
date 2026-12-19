@@ -112,12 +112,24 @@ class GeminiByoClient {
     @Volatile
     private var discoveredChatModels: List<String> = emptyList()
 
+    @Volatile
+    private var preferredTtsModel: String? = null
+
     private fun activeChatModels(): List<String> {
         val cached = discoveredChatModels
         return if (cached.isNotEmpty()) {
             (cached + CHAT_MODELS).distinct()
         } else {
             CHAT_MODELS
+        }
+    }
+
+    private fun activeTtsModels(): List<String> {
+        val preferred = preferredTtsModel
+        return if (preferred != null && preferred in TTS_MODELS) {
+            listOf(preferred) + TTS_MODELS.filter { it != preferred }
+        } else {
+            TTS_MODELS
         }
     }
 
@@ -400,9 +412,11 @@ class GeminiByoClient {
         val cleanText = urduText.trim()
         if (cleanKey.isBlank() || cleanText.isBlank()) return@withContext null
         val body = buildTtsRequestBody(cleanText)
-        val primaryModel = TTS_MODELS.first()
+        val primaryModel = activeTtsModels().first()
         when (val res = executePostCancellable(primaryModel, cleanKey, body, connectTimeoutMs = 6_000, readTimeoutMs = 16_000)) {
-            is HttpResult.Ok -> parseTtsAudio(res.body)?.takeIf { it.pcmBytes.isNotEmpty() }
+            is HttpResult.Ok -> parseTtsAudio(res.body)?.takeIf { it.pcmBytes.isNotEmpty() }?.also {
+                preferredTtsModel = primaryModel
+            }
             is HttpResult.Err -> null
         }
     }
@@ -428,8 +442,8 @@ class GeminiByoClient {
         var sawNetwork = false
         var emittedAnyChunk = false
 
-        // Try streaming on primary Flash TTS model first for fastest time-to-first-audio.
-        val primaryModel = TTS_MODELS.first()
+        // Try streaming on the active primary TTS model first for fastest time-to-first-audio.
+        val primaryModel = activeTtsModels().first()
         val streamOutcome = executeTtsStreamCancellable(
             model = primaryModel,
             apiKey = cleanKey,
@@ -442,7 +456,10 @@ class GeminiByoClient {
             }
         )
         when (streamOutcome) {
-            is GeminiTtsResult.Success -> return@withContext streamOutcome
+            is GeminiTtsResult.Success -> {
+                preferredTtsModel = primaryModel
+                return@withContext streamOutcome
+            }
             GeminiTtsResult.InvalidKey -> return@withContext GeminiTtsResult.InvalidKey
             GeminiTtsResult.QuotaExhausted -> sawQuota = true
             GeminiTtsResult.NetworkError -> sawNetwork = true
@@ -484,7 +501,7 @@ class GeminiByoClient {
                 }
                 delay(250L)
             }
-            for (model in TTS_MODELS) {
+            for (model in activeTtsModels()) {
                 if (!coroutineContext.isActive) {
                     throw CancellationException("Gemini TTS cancelled before model attempt")
                 }
@@ -492,6 +509,7 @@ class GeminiByoClient {
                     is HttpResult.Ok -> {
                         val audio = parseTtsAudio(res.body)
                         if (audio != null && audio.pcmBytes.isNotEmpty()) {
+                            preferredTtsModel = model
                             return@withContext GeminiTtsResult.Success(audio)
                         }
                         Log.w("GeminiByoClient", "TTS model $model returned empty/unparseable audio (attempt=${attempt + 1})")
@@ -999,6 +1017,8 @@ class GeminiByoClient {
         )
 
         val TTS_MODELS = listOf(
+            "gemini-3.8-flash-lite-tts",
+            "gemini-3.8-flash-tts",
             "gemini-2.5-flash-preview-tts",
             "gemini-2.5-pro-preview-tts"
         )

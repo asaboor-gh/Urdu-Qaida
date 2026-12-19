@@ -2,7 +2,7 @@
   "version": 1,
   "cacheKeyPrefix": "aoede_v1_",
   "voice": "Aoede",
-  "model": "gemini-2.5-flash-preview-tts",
+  "model": "gemini-3.8-flash-tts",
   "count": 862,
   "entries": [
     {"hash":"bdfdb3479fac3bb97176c89e3764c82d273c474f5b8a48b1de3576e809950ccb","category":"praise","text":"شاباش!","vocalized":"شاباش!"},

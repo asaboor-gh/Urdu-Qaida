@@ -481,12 +481,15 @@ def extract_batch_state_and_output(status: dict) -> tuple[str, str | None, list 
     stats = metadata.get("batchStats") or status.get("batchStats") or {}
     total = stats.get("requestCount")
     succeeded = stats.get("succeededRequestCount")
+    pending_cnt = stats.get("pendingRequestCount")
     failed = stats.get("failedRequestCount")
     progress_parts = []
     if total is not None:
         progress_parts.append(f"total={total}")
     if succeeded is not None:
         progress_parts.append(f"ok={succeeded}")
+    if pending_cnt is not None:
+        progress_parts.append(f"pending={pending_cnt}")
     if failed is not None:
         progress_parts.append(f"failed={failed}")
     progress_text = f" ({', '.join(progress_parts)})" if progress_parts else ""
@@ -654,9 +657,13 @@ def run_batch_mode(
         now = time.strftime("%H:%M:%S")
         print(f"  [{now}] {state}{progress_text}", flush=True)
 
-        if state in ("JOB_STATE_SUCCEEDED", "STATE_SUCCEEDED") or (status.get("done") and not status.get("error")):
+        if state in ("BATCH_STATE_SUCCEEDED", "JOB_STATE_SUCCEEDED", "STATE_SUCCEEDED") or (status.get("done") and not status.get("error")):
             break
-        if state in ("JOB_STATE_FAILED", "STATE_FAILED", "JOB_STATE_CANCELLED", "STATE_CANCELLED", "JOB_STATE_EXPIRED", "STATE_EXPIRED") or status.get("error"):
+        if state in (
+            "BATCH_STATE_FAILED", "JOB_STATE_FAILED", "STATE_FAILED",
+            "BATCH_STATE_CANCELLED", "JOB_STATE_CANCELLED", "STATE_CANCELLED",
+            "BATCH_STATE_EXPIRED", "JOB_STATE_EXPIRED", "STATE_EXPIRED",
+        ) or status.get("error"):
             err_detail = status.get("error") or status
             print(f"ERROR: Batch job ended in {state}: {str(err_detail)[:500]}", file=sys.stderr)
             return 1

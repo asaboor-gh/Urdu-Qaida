@@ -1,0 +1,92 @@
+<resources>
+    <string name="app_name">اُردو قاعدہ</string>
+
+    <!-- Exact 5-Tab Bottom Navigation & Rail Titles -->
+    <string name="nav_home">گھر</string>
+    <string name="nav_letters">حروف</string>
+    <string name="nav_reading">پڑھیں</string>
+    <string name="nav_library">خزانہ</string>
+    <string name="nav_practice">مشق</string>
+
+    <!-- Hybrid Kid-Safe Voice & Optional Parent Gemini Key -->
+    <string name="offline_badge_title">بچوں کے لیے محفوظ • مقامی آواز فعال</string>
+    <string name="offline_badge_subtitle">آف لائن بھی چلتا ہے • والدین اپنی Gemini چابی جوڑ سکتے ہیں</string>
+    <string name="voice_settings_dialog_title">آواز اور والدین سیٹنگز</string>
+
+    <!-- Home Screen -->
+    <string name="home_subtitle">جماعت اول و دوم • ابتدائی اُردو نصاب</string>
+    <string name="home_mascot_greeting">السلام علیکم! آؤ مل کر اُردو سیکھیں!</string>
+    <string name="home_letters_learned">سیکھے حروف</string>
+    <string name="home_tracing_done">لکھے حروف</string>
+    <string name="home_words_built">بنائے الفاظ</string>
+    <string name="home_daily_word">آج کا لفظ</string>
+    <string name="home_explore_title">اُردو نصاب</string>
+
+    <!-- Huroof & Sounds Hub -->
+    <string name="huroof_title">حروفِ تہجی</string>
+    <string name="huroof_listen_letter">حرف سنیں</string>
+    <string name="huroof_listen_phonic">آواز سنیں</string>
+    <string name="huroof_trace_btn">لکھیں</string>
+    <string name="huroof_half_shapes">آدھی اور جڑنے والی اشکال</string>
+    <string name="huroof_initial">شروع</string>
+    <string name="huroof_medial">درمیان</string>
+    <string name="huroof_final">آخر</string>
+    <string name="huroof_vocabulary">قاعدے کے الفاظ</string>
+    <string name="huroof_all_families">سب حروف</string>
+    <string name="huroof_mode_card">حرف کا کارڈ</string>
+    <string name="huroof_mode_grid">تمام حروف</string>
+    <string name="huroof_next">اگلا حرف</string>
+    <string name="huroof_prev">پچھلا حرف</string>
+    <string name="huroof_grid_title">حروفِ تہجی کا بورڈ</string>
+    <string name="huroof_grid_subtitle">کوئی بھی حرف دبائیں اور سنیں!</string>
+    <string name="huroof_back_to_grid">تمام حروف کا بورڈ</string>
+    <string name="sounds_title">بھاری حروف اور حرکات</string>
+    <string name="tab_bhaari">بھاری (بھ)</string>
+    <string name="tab_harkaat">حرکات</string>
+    <string name="tab_vowels">عِلّت</string>
+    <string name="harkaat_pick_letter">حرف چنیں</string>
+    <string name="harkaat_pick_vowel">حرکت چنیں</string>
+
+    <!-- Reading Hub (Jorh-Torh, Sentences, Stories) -->
+    <string name="jorh_torh_title">جوڑ توڑ</string>
+    <string name="mode_jorh">جوڑ (بنائیں)</string>
+    <string name="mode_torh">توڑ (الگ کریں)</string>
+    <string name="jorh_instruction">دائیں سے بائیں درست حروف دبا کر لفظ بنائیں</string>
+    <string name="torh_instruction">اس لفظ کے حروف ترتیب سے الگ الگ دبائیں</string>
+    <string name="clear_word">دوبارہ</string>
+    <string name="next_word">اگلا لفظ</string>
+    <string name="hear_word">لفظ سنیں</string>
+    <string name="sentences_title">جملے اور کہانیاں</string>
+    <string name="sentences_listen">پورا جملہ سنیں</string>
+    <string name="sentences_mark_read">میں نے پڑھ لیا!</string>
+    <string name="stories_tab_title">کہانیاں</string>
+    <string name="sentences_tab_title">جملے</string>
+    <string name="stories_listen_all">پوری کہانی سنیں</string>
+    <string name="stories_mark_read">کہانی پڑھ لی!</string>
+    <string name="stories_moral_label">کہانی کا سبق:</string>
+
+    <!-- Tracing Slate -->
+    <string name="tracing_title">لکھائی کی تختی</string>
+    <string name="tracing_clear">صاف</string>
+    <string name="tracing_undo">واپس</string>
+    <string name="tracing_guide_toggle">مدد</string>
+    <string name="tracing_mark_done">میں نے لکھ لیا!</string>
+    <string name="tracing_completed_badge">ستارہ مل گیا!</string>
+    <string name="tracing_pen_qalam">خطاطی قلم</string>
+    <string name="tracing_pen_marker">سادہ قلم</string>
+
+    <!-- Basics Library (خزانہ) & Practice Hub (مشق) -->
+    <string name="library_title">بنیادی خزانہ</string>
+    <string name="play_title">مشق اور گپ شپ</string>
+    <string name="tab_quiz">کھیل اور مشق</string>
+    <string name="tab_gup_shup">گپ شپ</string>
+    <string name="tab_counting_colors">گنتی، اشکال و رنگ</string>
+    <string name="tab_shapes">اشکال</string>
+    <string name="tab_adab">اچھے آداب</string>
+    <string name="quiz_listen_prompt">آواز غور سے سنیں اور درست اُردو کارڈ دبائیں</string>
+    <string name="quiz_play_again">دوبارہ سنیں</string>
+    <string name="quiz_next">اگلا سوال</string>
+    <string name="quiz_restart">نیا کھیل کھیلیں</string>
+    <string name="sound_on">آواز چالو ہے</string>
+    <string name="sound_off">آواز بند ہے</string>
+</resources>

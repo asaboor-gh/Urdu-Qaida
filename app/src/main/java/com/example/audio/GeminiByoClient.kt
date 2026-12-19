@@ -1,0 +1,1157 @@
+package com.example.audio
+
+import android.os.Looper
+import android.util.Base64
+import android.util.Log
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.isActive
+import kotlinx.coroutines.withContext
+import org.json.JSONArray
+import org.json.JSONObject
+import java.io.BufferedReader
+import java.io.InputStreamReader
+import java.io.OutputStreamWriter
+import java.net.HttpURLConnection
+import java.net.SocketTimeoutException
+import java.net.URL
+import java.util.concurrent.atomic.AtomicReference
+import kotlin.coroutines.coroutineContext
+
+sealed class GeminiChatResult {
+    data class Success(val replyUrdu: String, val modelUsed: String) : GeminiChatResult()
+    data class SafetyBlocked(val gentleReplyUrdu: String) : GeminiChatResult()
+    data class Failure(val reason: GeminiErrorReason, val messageUrdu: String) : GeminiChatResult()
+}
+
+sealed class GeminiVoiceChatResult {
+    data class Success(
+        val transcriptUrdu: String,
+        val replyUrdu: String,
+        val modelUsed: String
+    ) : GeminiVoiceChatResult()
+
+    data class SafetyBlocked(
+        val transcriptUrdu: String,
+        val gentleReplyUrdu: String
+    ) : GeminiVoiceChatResult()
+
+    data class Failure(
+        val reason: GeminiErrorReason,
+        val messageUrdu: String
+    ) : GeminiVoiceChatResult()
+}
+
+enum class GeminiErrorReason {
+    NO_KEY,
+    INVALID_KEY,
+    QUOTA_EXCEEDED,
+    NETWORK_ERROR,
+    SERVER_ERROR
+}
+
+sealed class GeminiKeyCheckResult {
+    data class Valid(val modelUsed: String) : GeminiKeyCheckResult()
+    data class Invalid(
+        val reason: GeminiErrorReason,
+        val messageUrdu: String,
+        val httpCode: Int = 0,
+        val detailEn: String = ""
+    ) : GeminiKeyCheckResult()
+}
+
+sealed class SafetyCheckResult {
+    data object Safe : SafetyCheckResult()
+    data class Blocked(val gentleReplyUrdu: String) : SafetyCheckResult()
+}
+
+data class GeminiAudioResult(
+    val pcmBytes: ByteArray,
+    val sampleRateHz: Int = 24000
+)
+
+sealed class GeminiTtsResult {
+    data class Success(val audio: GeminiAudioResult) : GeminiTtsResult()
+    data object QuotaExhausted : GeminiTtsResult()
+    data object InvalidKey : GeminiTtsResult()
+    data object NetworkError : GeminiTtsResult()
+    data object Unavailable : GeminiTtsResult()
+}
+
+data class GeneratedDailyWord(
+    val letterChar: String,
+    val wordUrdu: String,
+    val english: String,
+    val roman: String,
+    val emoji: String = "✨"
+)
+
+data class GeneratedDailySentence(
+    val sentenceUrdu: String,
+    val english: String,
+    val roman: String,
+    val emoji: String = "✨"
+)
+
+/**
+ * Lightweight Bring-Your-Own-Key (BYOK) Gemini REST client with strict kid-safety guardrails.
+ *
+ * Security & Kid-Safety Design:
+ * - Passes the user's key ONLY in the `x-goog-api-key` HTTP header (never in URLs or logs).
+ * - Zero hardcoded developer keys or shared quotas.
+ * - Pre-filters PII (phone numbers, emails) and unsafe topics locally before making any network call.
+ * - Enforces `BLOCK_LOW_AND_ABOVE` safety settings on all 4 harm categories.
+ * - Post-filters model replies to remove URLs, Devanagari script, and unsafe terms.
+ * - Tries lighter fallback models automatically if a model is exhausted or unavailable.
+ */
+class GeminiByoClient {
+
+    @Volatile
+    private var discoveredChatModels: List<String> = emptyList()
+
+    private fun activeChatModels(): List<String> {
+        val cached = discoveredChatModels
+        return if (cached.isNotEmpty()) {
+            (cached + CHAT_MODELS).distinct()
+        } else {
+            CHAT_MODELS
+        }
+    }
+
+    suspend fun validateApiKey(apiKey: String): GeminiKeyCheckResult = withContext(Dispatchers.IO) {
+        val cleanKey = apiKey.trim()
+        if (cleanKey.isBlank()) {
+            return@withContext GeminiKeyCheckResult.Invalid(
+                reason = GeminiErrorReason.NO_KEY,
+                messageUrdu = "براہِ کرم اپنی Gemini چابی درج کریں۔",
+                detailEn = "Please enter your Gemini API key."
+            )
+        }
+
+        // Step 1: Discover live generateContent models available to this key (zero generation quota used).
+        val candidateModels = when (val listRes = executeGetModels(cleanKey, timeoutMs = 9_000)) {
+            is HttpResult.Ok -> {
+                val found = parseAvailableChatModels(listRes.body)
+                if (found.isNotEmpty()) {
+                    discoveredChatModels = found
+                }
+                (found + CHAT_MODELS).distinct()
+            }
+            is HttpResult.Err -> {
+                if (listRes.reason == GeminiErrorReason.INVALID_KEY ||
+                    listRes.reason == GeminiErrorReason.NETWORK_ERROR
+                ) {
+                    return@withContext GeminiKeyCheckResult.Invalid(
+                        reason = listRes.reason,
+                        messageUrdu = listRes.messageUrdu,
+                        httpCode = listRes.httpCode,
+                        detailEn = listRes.detailEn
+                    )
+                }
+                CHAT_MODELS
+            }
+        }
+
+        // Step 2: Confirm generateContent succeeds on at least one live model.
+        val body = buildChatRequestBody(
+            userPrompt = "سلام",
+            history = emptyList(),
+            maxOutputTokens = 24
+        )
+        var lastReason = GeminiErrorReason.SERVER_ERROR
+        var lastMessage = "چابی کی تصدیق نہیں ہو سکی۔ براہِ کرم دوبارہ کوشش کریں۔"
+        var lastCode = 0
+        var lastDetail = ""
+
+        for (model in candidateModels.take(6)) {
+            when (val res = executePost(model, cleanKey, body, timeoutMs = 9_000)) {
+                is HttpResult.Ok -> {
+                    discoveredChatModels = (listOf(model) + discoveredChatModels).distinct()
+                    return@withContext GeminiKeyCheckResult.Valid(model)
+                }
+                is HttpResult.Err -> {
+                    lastReason = res.reason
+                    lastMessage = res.messageUrdu
+                    lastCode = res.httpCode
+                    lastDetail = res.detailEn
+                    // Invalid key or no network will fail on every model; abort immediately.
+                    if (res.reason == GeminiErrorReason.INVALID_KEY ||
+                        res.reason == GeminiErrorReason.NETWORK_ERROR
+                    ) {
+                        return@withContext GeminiKeyCheckResult.Invalid(
+                            reason = res.reason,
+                            messageUrdu = res.messageUrdu,
+                            httpCode = res.httpCode,
+                            detailEn = res.detailEn
+                        )
+                    }
+                }
+            }
+        }
+        GeminiKeyCheckResult.Invalid(
+            reason = lastReason,
+            messageUrdu = lastMessage,
+            httpCode = lastCode,
+            detailEn = lastDetail
+        )
+    }
+
+    suspend fun sendKidSafeChat(
+        apiKey: String,
+        userPrompt: String,
+        history: List<ChatMessage>
+    ): GeminiChatResult = withContext(Dispatchers.IO) {
+        val cleanKey = apiKey.trim()
+        if (cleanKey.isBlank()) {
+            return@withContext GeminiChatResult.Failure(
+                GeminiErrorReason.NO_KEY,
+                "کوئی Gemini چابی محفوظ نہیں۔ ابھی آف لائن جواب چل رہا ہے۔"
+            )
+        }
+
+        // 1. Local pre-check prevents PII or unsafe topics from ever leaving the device.
+        when (val check = checkLocalInputSafety(userPrompt)) {
+            is SafetyCheckResult.Blocked -> {
+                return@withContext GeminiChatResult.SafetyBlocked(check.gentleReplyUrdu)
+            }
+            SafetyCheckResult.Safe -> Unit
+        }
+
+        val body = buildChatRequestBody(
+            userPrompt = userPrompt.trim(),
+            history = history.takeLast(MAX_HISTORY_MESSAGES),
+            maxOutputTokens = 220
+        )
+
+        var lastReason = GeminiErrorReason.SERVER_ERROR
+        var lastMessage = "آن لائن جواب نہیں مل سکا، اس لیے آف لائن دوست جواب دے رہا ہے۔"
+
+        for (model in activeChatModels().take(5)) {
+            when (val res = executePost(model, cleanKey, body, timeoutMs = 12_000)) {
+                is HttpResult.Ok -> {
+                    val parsed = parseChatResponse(res.body)
+                    return@withContext when (parsed) {
+                        is ParsedChat.Blocked -> GeminiChatResult.SafetyBlocked(SAFE_REDIRECT_REPLY)
+                        is ParsedChat.Text -> {
+                            val checked = checkLocalOutputSafety(parsed.value)
+                            when (checked) {
+                                is SafetyCheckResult.Blocked -> GeminiChatResult.SafetyBlocked(checked.gentleReplyUrdu)
+                                SafetyCheckResult.Safe -> GeminiChatResult.Success(
+                                    replyUrdu = sanitizeReplyText(parsed.value),
+                                    modelUsed = model
+                                )
+                            }
+                        }
+                        ParsedChat.Empty -> GeminiChatResult.Failure(
+                            GeminiErrorReason.SERVER_ERROR,
+                            "جواب موصول نہیں ہوا۔ آف لائن جواب دکھایا جا رہا ہے۔"
+                        )
+                    }
+                }
+                is HttpResult.Err -> {
+                    lastReason = res.reason
+                    lastMessage = res.messageUrdu
+                    if (res.reason == GeminiErrorReason.INVALID_KEY ||
+                        res.reason == GeminiErrorReason.NETWORK_ERROR
+                    ) {
+                        return@withContext GeminiChatResult.Failure(res.reason, res.messageUrdu)
+                    }
+                }
+            }
+        }
+        GeminiChatResult.Failure(lastReason, lastMessage)
+    }
+
+    /**
+     * Sends a short child Urdu voice clip directly to Gemini in ONE round-trip.
+     * Returns both the Urdu transcript (shown as the child's message so they can read what
+     * they spoke) and Mithu's warm, kid-safe Urdu reply.
+     */
+    suspend fun sendKidSafeAudioChat(
+        apiKey: String,
+        audioBytes: ByteArray,
+        mimeType: String,
+        history: List<ChatMessage>,
+        isEchoMode: Boolean = false
+    ): GeminiVoiceChatResult = withContext(Dispatchers.IO) {
+        val cleanKey = apiKey.trim()
+        if (cleanKey.isBlank()) {
+            return@withContext GeminiVoiceChatResult.Failure(
+                GeminiErrorReason.NO_KEY,
+                "کوئی Gemini چابی محفوظ نہیں۔ ابھی Google آواز یا آف لائن جواب استعمال کریں۔"
+            )
+        }
+        if (audioBytes.isEmpty()) {
+            return@withContext GeminiVoiceChatResult.Failure(
+                GeminiErrorReason.SERVER_ERROR,
+                "آواز ریکارڈ نہیں ہو سکی۔ براہِ کرم تھوڑا صاف اور قریب سے بولیں۔"
+            )
+        }
+
+        val audioBase64 = Base64.encodeToString(audioBytes, Base64.NO_WRAP)
+        val body = buildAudioChatRequestBody(
+            audioBase64 = audioBase64,
+            mimeType = mimeType,
+            history = history.takeLast(MAX_HISTORY_MESSAGES),
+            isEchoMode = isEchoMode
+        )
+
+        var lastReason = GeminiErrorReason.SERVER_ERROR
+        var lastMessage = "آن لائن آواز نہیں سنی جا سکی۔ آپ نیچے لکھ کر یا Google مائیک سے دوبارہ کوشش کر سکتے ہیں۔"
+
+        for (model in activeChatModels().take(5)) {
+            when (val res = executePost(model, cleanKey, body, timeoutMs = 15_000)) {
+                is HttpResult.Ok -> {
+                    val parsed = parseChatResponse(res.body)
+                    return@withContext when (parsed) {
+                        is ParsedChat.Blocked -> GeminiVoiceChatResult.SafetyBlocked(
+                            transcriptUrdu = SAFE_HIDDEN_TRANSCRIPT,
+                            gentleReplyUrdu = SAFE_REDIRECT_REPLY
+                        )
+                        is ParsedChat.Text -> {
+                            val pair = parseVoiceChatJson(parsed.value, isEchoMode = isEchoMode)
+                            if (pair == null) {
+                                GeminiVoiceChatResult.Failure(
+                                    GeminiErrorReason.SERVER_ERROR,
+                                    "آواز واضح سنائی نہیں دی — دوبارہ بولیں یا نیچے لکھیں۔"
+                                )
+                            } else {
+                                val (rawTranscript, rawReply) = pair
+                                val transcriptCheck = checkLocalInputSafety(rawTranscript)
+                                if (transcriptCheck is SafetyCheckResult.Blocked) {
+                                    GeminiVoiceChatResult.SafetyBlocked(
+                                        transcriptUrdu = SAFE_HIDDEN_TRANSCRIPT,
+                                        gentleReplyUrdu = transcriptCheck.gentleReplyUrdu
+                                    )
+                                } else if (rawTranscript.any { it in DEVANAGARI_RANGE }) {
+                                    GeminiVoiceChatResult.SafetyBlocked(
+                                        transcriptUrdu = SAFE_HIDDEN_TRANSCRIPT,
+                                        gentleReplyUrdu = SAFE_REDIRECT_REPLY
+                                    )
+                                } else if (isEchoMode) {
+                                    GeminiVoiceChatResult.Success(
+                                        transcriptUrdu = rawTranscript,
+                                        replyUrdu = "",
+                                        modelUsed = model
+                                    )
+                                } else {
+                                    val replyCheck = checkLocalOutputSafety(rawReply)
+                                    when (replyCheck) {
+                                        is SafetyCheckResult.Blocked -> GeminiVoiceChatResult.SafetyBlocked(
+                                            transcriptUrdu = rawTranscript,
+                                            gentleReplyUrdu = replyCheck.gentleReplyUrdu
+                                        )
+                                        SafetyCheckResult.Safe -> GeminiVoiceChatResult.Success(
+                                            transcriptUrdu = rawTranscript,
+                                            replyUrdu = sanitizeReplyText(rawReply),
+                                            modelUsed = model
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                        ParsedChat.Empty -> GeminiVoiceChatResult.Failure(
+                            GeminiErrorReason.SERVER_ERROR,
+                            "جواب موصول نہیں ہوا۔ براہِ کرم دوبارہ کوشش کریں۔"
+                        )
+                    }
+                }
+                is HttpResult.Err -> {
+                    lastReason = res.reason
+                    lastMessage = res.messageUrdu
+                    if (res.reason == GeminiErrorReason.INVALID_KEY ||
+                        res.reason == GeminiErrorReason.NETWORK_ERROR
+                    ) {
+                        return@withContext GeminiVoiceChatResult.Failure(res.reason, res.messageUrdu)
+                    }
+                }
+            }
+        }
+        GeminiVoiceChatResult.Failure(lastReason, lastMessage)
+    }
+
+    /**
+     * Synthesizes natural Urdu speech using the user's own Gemini API key.
+     * Returns null on any error, offline state, or quota issue so callers fall back
+     * to on-device Android TextToSpeech.
+     */
+    suspend fun synthesizeUrduTts(
+        apiKey: String,
+        urduText: String
+    ): GeminiAudioResult? {
+        return when (val res = synthesizeUrduTtsDetailed(apiKey, urduText)) {
+            is GeminiTtsResult.Success -> res.audio
+            else -> null
+        }
+    }
+
+    /**
+     * Cancellable Gemini TTS synthesis returning a typed outcome so the speech arbiter can
+     * distinguish transient errors from quota/key/network issues (cooldown) and abort sockets
+     * immediately when superseded by a newer tap.
+     */
+    suspend fun synthesizeUrduTtsDetailed(
+        apiKey: String,
+        urduText: String
+    ): GeminiTtsResult = withContext(Dispatchers.IO) {
+        val cleanKey = apiKey.trim()
+        val cleanText = urduText.trim()
+        if (cleanKey.isBlank() || cleanText.isBlank()) return@withContext GeminiTtsResult.Unavailable
+
+        val body = buildTtsRequestBody(cleanText)
+        var sawQuota = false
+        var sawNetwork = false
+        // Try once, then perform a single quiet retry for transient glitches before surfacing a warning.
+        for (attempt in 0..1) {
+            if (attempt > 0) {
+                if (!coroutineContext.isActive) {
+                    throw CancellationException("Gemini TTS cancelled before retry")
+                }
+                delay(450L)
+            }
+            for (model in TTS_MODELS) {
+                if (!coroutineContext.isActive) {
+                    throw CancellationException("Gemini TTS cancelled before model attempt")
+                }
+                when (val res = executePostCancellable(model, cleanKey, body, timeoutMs = 16_000)) {
+                    is HttpResult.Ok -> {
+                        val audio = parseTtsAudio(res.body)
+                        if (audio != null && audio.pcmBytes.isNotEmpty()) {
+                            return@withContext GeminiTtsResult.Success(audio)
+                        }
+                        Log.w("GeminiByoClient", "TTS model $model returned empty/unparseable audio (attempt=${attempt + 1})")
+                    }
+                    is HttpResult.Err -> {
+                        Log.w(
+                            "GeminiByoClient",
+                            "TTS model $model failed (attempt=${attempt + 1}): reason=${res.reason} code=${res.httpCode} detail=${res.detailEn}"
+                        )
+                        when (res.reason) {
+                            GeminiErrorReason.INVALID_KEY -> return@withContext GeminiTtsResult.InvalidKey
+                            GeminiErrorReason.NETWORK_ERROR -> {
+                                sawNetwork = true
+                                break // Retry from primary model once after brief delay
+                            }
+                            GeminiErrorReason.QUOTA_EXCEEDED -> sawQuota = true
+                            else -> Unit
+                        }
+                    }
+                }
+            }
+        }
+        when {
+            sawQuota -> GeminiTtsResult.QuotaExhausted
+            sawNetwork -> GeminiTtsResult.NetworkError
+            else -> GeminiTtsResult.Unavailable
+        }
+    }
+
+    suspend fun generateDailyWord(
+        apiKey: String,
+        avoidWords: List<String> = emptyList()
+    ): GeneratedDailyWord? = withContext(Dispatchers.IO) {
+        val cleanKey = apiKey.trim()
+        if (cleanKey.isBlank()) return@withContext null
+        val avoidHint = avoidWords.takeLast(12).joinToString("، ")
+        val prompt = buildString {
+            append("Generate ONE fresh, cheerful, child-safe Urdu Qaida vocabulary word (noun/object/animal/fruit/nature) for kids ages 4 to 10. ")
+            if (avoidHint.isNotBlank()) {
+                append("Avoid these words: $avoidHint. ")
+            }
+            append("Return ONLY raw JSON with keys: ")
+            append("{\"letter\":\"single first Urdu letter\",\"word\":\"single Urdu word\",\"english\":\"1-2 word English meaning\",\"roman\":\"simple Roman Urdu\",\"emoji\":\"single friendly emoji\"}. ")
+            append("No Devanagari script, no markdown, no extra text.")
+        }
+        val body = buildChatRequestBody(
+            userPrompt = prompt,
+            history = emptyList(),
+            maxOutputTokens = 140
+        )
+        for (model in activeChatModels().take(5)) {
+            when (val res = executePost(model, cleanKey, body, timeoutMs = 10_000)) {
+                is HttpResult.Ok -> {
+                    val parsed = parseChatResponse(res.body)
+                    if (parsed is ParsedChat.Text) {
+                        val word = parseDailyWordJson(parsed.value)
+                        if (word != null) return@withContext word
+                    }
+                }
+                is HttpResult.Err -> {
+                    if (res.reason == GeminiErrorReason.INVALID_KEY ||
+                        res.reason == GeminiErrorReason.NETWORK_ERROR
+                    ) {
+                        return@withContext null
+                    }
+                }
+            }
+        }
+        null
+    }
+
+    suspend fun generateDailySentence(
+        apiKey: String,
+        avoidSentences: List<String> = emptyList()
+    ): GeneratedDailySentence? = withContext(Dispatchers.IO) {
+        val cleanKey = apiKey.trim()
+        if (cleanKey.isBlank()) return@withContext null
+        val avoidHint = avoidSentences.takeLast(8).joinToString(" | ")
+        val prompt = buildString {
+            append("Generate ONE short, cheerful, child-safe Urdu sentence (4 to 7 easy words) for kids learning Urdu Qaida ages 4 to 10. ")
+            if (avoidHint.isNotBlank()) {
+                append("Avoid repeating: $avoidHint. ")
+            }
+            append("Return ONLY raw JSON with keys: ")
+            append("{\"urdu\":\"short Urdu sentence ending with ۔\",\"english\":\"simple English translation\",\"roman\":\"simple Roman Urdu\",\"emoji\":\"single friendly emoji\"}. ")
+            append("No Devanagari script, no markdown, no extra text.")
+        }
+        val body = buildChatRequestBody(
+            userPrompt = prompt,
+            history = emptyList(),
+            maxOutputTokens = 160
+        )
+        for (model in activeChatModels().take(5)) {
+            when (val res = executePost(model, cleanKey, body, timeoutMs = 10_000)) {
+                is HttpResult.Ok -> {
+                    val parsed = parseChatResponse(res.body)
+                    if (parsed is ParsedChat.Text) {
+                        val sentence = parseDailySentenceJson(parsed.value)
+                        if (sentence != null) return@withContext sentence
+                    }
+                }
+                is HttpResult.Err -> {
+                    if (res.reason == GeminiErrorReason.INVALID_KEY ||
+                        res.reason == GeminiErrorReason.NETWORK_ERROR
+                    ) {
+                        return@withContext null
+                    }
+                }
+            }
+        }
+        null
+    }
+
+    private fun executeGetModels(
+        apiKey: String,
+        timeoutMs: Int
+    ): HttpResult {
+        var conn: HttpURLConnection? = null
+        return try {
+            val url = URL("https://generativelanguage.googleapis.com/v1beta/models?pageSize=100")
+            conn = (url.openConnection() as HttpURLConnection).apply {
+                requestMethod = "GET"
+                connectTimeout = timeoutMs
+                readTimeout = timeoutMs
+                setRequestProperty("x-goog-api-key", apiKey)
+            }
+            val code = conn.responseCode
+            val stream = if (code in 200..299) conn.inputStream else conn.errorStream
+            val text = stream?.use {
+                BufferedReader(InputStreamReader(it, Charsets.UTF_8)).readText()
+            }.orEmpty()
+
+            if (code in 200..299) {
+                HttpResult.Ok(text)
+            } else {
+                val (reason, msg) = mapHttpError(code, text)
+                HttpResult.Err(reason, msg, code, extractApiErrorMessage(text, apiKey))
+            }
+        } catch (e: Exception) {
+            HttpResult.Err(
+                GeminiErrorReason.NETWORK_ERROR,
+                "انٹرنیٹ دستیاب نہیں — فون کی مقامی آواز اور آف لائن جواب استعمال ہو رہا ہے۔",
+                0,
+                e.localizedMessage?.take(120).orEmpty()
+            )
+        } finally {
+            conn?.disconnect()
+        }
+    }
+
+    private suspend fun executePostCancellable(
+        model: String,
+        apiKey: String,
+        body: JSONObject,
+        timeoutMs: Int
+    ): HttpResult {
+        val connRef = AtomicReference<HttpURLConnection?>(null)
+        val job = coroutineContext[Job]
+        val handle = job?.invokeOnCompletion { cause ->
+            if (cause != null) {
+                val pending = connRef.getAndSet(null)
+                if (pending != null) {
+                    if (Looper.myLooper() == Looper.getMainLooper()) {
+                        Thread { runCatching { pending.disconnect() } }.apply {
+                            isDaemon = true
+                            start()
+                        }
+                    } else {
+                        runCatching { pending.disconnect() }
+                    }
+                }
+            }
+        }
+        return try {
+            val url = URL("https://generativelanguage.googleapis.com/v1beta/models/$model:generateContent")
+            val conn = (url.openConnection() as HttpURLConnection).apply {
+                requestMethod = "POST"
+                connectTimeout = timeoutMs
+                readTimeout = timeoutMs
+                doOutput = true
+                setRequestProperty("Content-Type", "application/json; charset=UTF-8")
+                setRequestProperty("x-goog-api-key", apiKey)
+            }
+            if (!coroutineContext.isActive) {
+                runCatching { conn.disconnect() }
+                throw CancellationException("Gemini TTS request cancelled before connect")
+            }
+            connRef.set(conn)
+            OutputStreamWriter(conn.outputStream, Charsets.UTF_8).use { writer ->
+                writer.write(body.toString())
+                writer.flush()
+            }
+            val code = conn.responseCode
+            val stream = if (code in 200..299) conn.inputStream else conn.errorStream
+            val text = stream?.use {
+                BufferedReader(InputStreamReader(it, Charsets.UTF_8)).readText()
+            }.orEmpty()
+
+            if (code in 200..299) {
+                HttpResult.Ok(text)
+            } else {
+                val (reason, msg) = mapHttpError(code, text)
+                HttpResult.Err(reason, msg, code, extractApiErrorMessage(text, apiKey))
+            }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            if (!coroutineContext.isActive) {
+                throw CancellationException("Gemini TTS request cancelled", e)
+            }
+            val isTimeout = e is SocketTimeoutException
+            HttpResult.Err(
+                GeminiErrorReason.NETWORK_ERROR,
+                "انٹرنیٹ دستیاب نہیں — فون کی مقامی آواز اور آف لائن جواب استعمال ہو رہا ہے۔",
+                if (isTimeout) -1 else 0,
+                e.localizedMessage?.take(120).orEmpty()
+            )
+        } finally {
+            handle?.dispose()
+            runCatching { connRef.getAndSet(null)?.disconnect() }
+        }
+    }
+
+    private fun executePost(
+        model: String,
+        apiKey: String,
+        body: JSONObject,
+        timeoutMs: Int
+    ): HttpResult {
+        var conn: HttpURLConnection? = null
+        return try {
+            val url = URL("https://generativelanguage.googleapis.com/v1beta/models/$model:generateContent")
+            conn = (url.openConnection() as HttpURLConnection).apply {
+                requestMethod = "POST"
+                connectTimeout = timeoutMs
+                readTimeout = timeoutMs
+                doOutput = true
+                setRequestProperty("Content-Type", "application/json; charset=UTF-8")
+                setRequestProperty("x-goog-api-key", apiKey)
+            }
+            OutputStreamWriter(conn.outputStream, Charsets.UTF_8).use { writer ->
+                writer.write(body.toString())
+                writer.flush()
+            }
+            val code = conn.responseCode
+            val stream = if (code in 200..299) conn.inputStream else conn.errorStream
+            val text = stream?.use {
+                BufferedReader(InputStreamReader(it, Charsets.UTF_8)).readText()
+            }.orEmpty()
+
+            if (code in 200..299) {
+                HttpResult.Ok(text)
+            } else {
+                val (reason, msg) = mapHttpError(code, text)
+                HttpResult.Err(reason, msg, code, extractApiErrorMessage(text, apiKey))
+            }
+        } catch (e: Exception) {
+            HttpResult.Err(
+                GeminiErrorReason.NETWORK_ERROR,
+                "انٹرنیٹ دستیاب نہیں — فون کی مقامی آواز اور آف لائن جواب استعمال ہو رہا ہے۔",
+                0,
+                e.localizedMessage?.take(120).orEmpty()
+            )
+        } finally {
+            conn?.disconnect()
+        }
+    }
+
+    private fun parseTtsAudio(rawJson: String): GeminiAudioResult? = runCatching {
+        val root = JSONObject(rawJson)
+        val candidates = root.optJSONArray("candidates") ?: return null
+        val content = candidates.optJSONObject(0)?.optJSONObject("content") ?: return null
+        val parts = content.optJSONArray("parts") ?: return null
+        for (i in 0 until parts.length()) {
+            val inline = parts.optJSONObject(i)?.optJSONObject("inlineData") ?: continue
+            val b64 = inline.optString("data")
+            if (b64.isNotBlank()) {
+                val pcm = Base64.decode(b64, Base64.DEFAULT)
+                val mime = inline.optString("mimeType")
+                val rate = RATE_REGEX.find(mime)?.groupValues?.getOrNull(1)?.toIntOrNull() ?: 24000
+                return GeminiAudioResult(pcmBytes = pcm, sampleRateHz = rate)
+            }
+        }
+        null
+    }.getOrNull()
+
+    private sealed class HttpResult {
+        data class Ok(val body: String) : HttpResult()
+        data class Err(
+            val reason: GeminiErrorReason,
+            val messageUrdu: String,
+            val httpCode: Int = 0,
+            val detailEn: String = ""
+        ) : HttpResult()
+    }
+
+    private sealed class ParsedChat {
+        data class Text(val value: String) : ParsedChat()
+        data object Blocked : ParsedChat()
+        data object Empty : ParsedChat()
+    }
+
+    private fun parseChatResponse(rawJson: String): ParsedChat = runCatching {
+        val root = JSONObject(rawJson)
+        val promptFeedback = root.optJSONObject("promptFeedback")
+        if (promptFeedback != null && promptFeedback.optString("blockReason").isNotBlank()) {
+            return ParsedChat.Blocked
+        }
+        val candidates = root.optJSONArray("candidates") ?: return ParsedChat.Empty
+        val first = candidates.optJSONObject(0) ?: return ParsedChat.Empty
+        val finishReason = first.optString("finishReason")
+        if (finishReason == "SAFETY" || finishReason == "PROHIBITED_CONTENT" || finishReason == "BLOCKLIST") {
+            return ParsedChat.Blocked
+        }
+        val parts = first.optJSONObject("content")?.optJSONArray("parts") ?: return ParsedChat.Empty
+        val combined = buildString {
+            for (i in 0 until parts.length()) {
+                val t = parts.optJSONObject(i)?.optString("text").orEmpty()
+                if (t.isNotBlank()) {
+                    if (isNotEmpty()) append(' ')
+                    append(t.trim())
+                }
+            }
+        }
+        if (combined.isBlank()) ParsedChat.Empty else ParsedChat.Text(combined)
+    }.getOrDefault(ParsedChat.Empty)
+
+    companion object {
+        const val SAFE_REDIRECT_REPLY =
+            "آئیے اچھی اور محفوظ باتیں کریں! آپ اُردو حروف، پھل، رنگ، جانور یا ایک پیاری کہانی کے بارے میں پوچھ سکتے ہیں۔"
+
+        const val SAFE_PRIVACY_REPLY =
+            "بچوں کی حفاظت کے لیے فون نمبر، پتا، ای میل یا پاس ورڈ یہاں نہ لکھیں! آئیے اُردو الفاظ یا کہانی کی بات کریں۔"
+
+        const val SAFE_HIDDEN_TRANSCRIPT = "[محفوظ پیغام]"
+
+        const val KID_SAFE_SYSTEM_INSTRUCTION =
+            "You are Mithu (مٹھو), a kind, cheerful, strictly child-safe Urdu tutor parrot inside an Urdu Qaida app for children ages 4 to 10. " +
+                "RULES: " +
+                "1) Always reply ONLY in simple, warm, respectful Urdu (Nastaliq script). Never use Hindi/Devanagari script. " +
+                "2) Keep every reply very short: 2 to 3 simple sentences maximum. " +
+                "3) STRICT KID SAFETY: Never mention, encourage, or explain violence, weapons, horror, scary stories, self-harm, drugs, alcohol, romance, adult themes, politics, hate, bullying, or unsafe challenges. " +
+                "4) PRIVACY: Never ask the child for their full name, age, school, home address, phone number, email, password, or photos. " +
+                "5) Never include URLs, websites, app names, or markdown formatting. " +
+                "6) If the user mentions anything unsafe, rude, or inappropriate, gently refuse in one warm Urdu sentence and redirect back to Urdu Qaida, fruits, colors, animals, numbers, good manners (آداب), or short moral stories."
+
+        private const val MAX_HISTORY_MESSAGES = 8
+
+        val CHAT_MODELS = listOf(
+            "gemini-3.5-flash-lite",
+            "gemini-3.8-flash",
+            "gemini-2.5-flash",
+            "gemini-2.5-flash-lite"
+        )
+
+        val TTS_MODELS = listOf(
+            "gemini-2.5-flash-preview-tts",
+            "gemini-2.5-pro-preview-tts"
+        )
+
+        val SAFETY_CATEGORIES = listOf(
+            "HARM_CATEGORY_HARASSMENT",
+            "HARM_CATEGORY_HATE_SPEECH",
+            "HARM_CATEGORY_SEXUALLY_EXPLICIT",
+            "HARM_CATEGORY_DANGEROUS_CONTENT"
+        )
+
+        private val RATE_REGEX = Regex("rate=(\\d+)")
+        private val EMAIL_REGEX = Regex("[A-Za-z0-9._%+\\-]+@[A-Za-z0-9.\\-]+\\.[A-Za-z]{2,}")
+        private val PHONE_REGEX = Regex("(\\+?\\d[\\d\\s\\-()]{6,}\\d)")
+        private val URL_REGEX = Regex("https?://\\S+|www\\.\\S+", RegexOption.IGNORE_CASE)
+        private val DEVANAGARI_RANGE = '\u0900'..'\u097F'
+
+        private val UNSAFE_TERMS = listOf(
+            // English safety guardrails
+            "kill", "murder", "blood", "weapon", "gun", "knife", "bomb", "suicide", "self-harm",
+            "hurt myself", "drug", "alcohol", "beer", "wine", "sex", "nude", "porn", "hate",
+            "stupid", "idiot", "swear", "curse", "horror", "ghost", "devil",
+            // Urdu safety guardrails
+            "قتل", "مار دو", "خون", "بندوق", "چاقو", "بم", "خودکشی", "نشہ", "شراب",
+            "گالی", "بے وقوف", "خوفناک", "بھوت", "چڑیل", "شیطان", "مارنا", "پاس ورڈ"
+        )
+
+        // Unicode-aware whole-word boundaries avoid substring false positives (e.g. "skill", "whatever", "ناخون").
+        private val UNSAFE_TERM_REGEXES: List<Regex> = UNSAFE_TERMS.map { term ->
+            val escaped = Regex.escape(term.lowercase())
+            Regex("(?<![\\p{L}\\p{N}\\p{M}])$escaped(?![\\p{L}\\p{N}\\p{M}])")
+        }
+
+        private fun containsUnsafeTerm(lowerText: String): Boolean {
+            return UNSAFE_TERM_REGEXES.any { regex -> regex.containsMatchIn(lowerText) }
+        }
+
+        internal fun checkLocalInputSafety(input: String): SafetyCheckResult {
+            val clean = input.trim().lowercase()
+            if (clean.isBlank()) return SafetyCheckResult.Safe
+            if (EMAIL_REGEX.containsMatchIn(clean) || PHONE_REGEX.containsMatchIn(clean)) {
+                return SafetyCheckResult.Blocked(SAFE_PRIVACY_REPLY)
+            }
+            if (containsUnsafeTerm(clean)) {
+                return SafetyCheckResult.Blocked(SAFE_REDIRECT_REPLY)
+            }
+            return SafetyCheckResult.Safe
+        }
+
+        internal fun checkLocalOutputSafety(output: String): SafetyCheckResult {
+            val clean = output.trim()
+            if (clean.isBlank()) {
+                return SafetyCheckResult.Blocked(SAFE_REDIRECT_REPLY)
+            }
+            if (clean.any { it in DEVANAGARI_RANGE }) {
+                return SafetyCheckResult.Blocked(SAFE_REDIRECT_REPLY)
+            }
+            val lower = clean.lowercase()
+            if (containsUnsafeTerm(lower)) {
+                return SafetyCheckResult.Blocked(SAFE_REDIRECT_REPLY)
+            }
+            return SafetyCheckResult.Safe
+        }
+
+        internal fun sanitizeReplyText(raw: String): String {
+            return raw
+                .replace(URL_REGEX, "")
+                .replace(Regex("[*_`#]+"), "")
+                .replace(Regex("\\s+"), " ")
+                .trim()
+                .ifBlank { SAFE_REDIRECT_REPLY }
+        }
+
+        internal fun sanitizeTranscriptText(raw: String): String {
+            return raw
+                .replace(URL_REGEX, "")
+                .replace(Regex("[*_`#]+"), "")
+                .replace(Regex("\\s+"), " ")
+                .trim()
+        }
+
+        internal fun extractApiErrorMessage(rawErrorBody: String, apiKeyToRedact: String = ""): String {
+            val parsed = runCatching {
+                JSONObject(rawErrorBody).optJSONObject("error")?.optString("message").orEmpty()
+            }.getOrDefault("")
+            val fallback = if (parsed.isNotBlank()) parsed else rawErrorBody
+            val redacted = if (apiKeyToRedact.isNotBlank()) {
+                fallback.replace(apiKeyToRedact, "[KEY]")
+            } else {
+                fallback
+            }
+            return redacted.replace(Regex("\\s+"), " ").trim().take(180)
+        }
+
+        internal fun parseAvailableChatModels(rawModelsJson: String): List<String> = runCatching {
+            val models = JSONObject(rawModelsJson).optJSONArray("models") ?: return emptyList()
+            val excludedTokens = listOf(
+                "tts", "image", "imagen", "veo", "embedding", "aqa", "audio",
+                "robotics", "computer-use", "live", "whisper", "transcribe"
+            )
+            val eligible = mutableListOf<String>()
+            for (i in 0 until models.length()) {
+                val obj = models.optJSONObject(i) ?: continue
+                val methods = obj.optJSONArray("supportedGenerationMethods") ?: continue
+                var supportsGenerate = false
+                for (j in 0 until methods.length()) {
+                    if (methods.optString(j) == "generateContent") {
+                        supportsGenerate = true
+                        break
+                    }
+                }
+                if (!supportsGenerate) continue
+                val id = obj.optString("name").removePrefix("models/").trim()
+                val lower = id.lowercase()
+                if (!lower.startsWith("gemini-")) continue
+                if (excludedTokens.any { it in lower }) continue
+                eligible.add(id)
+            }
+            eligible.sortedWith(
+                compareBy<String>(
+                    { model ->
+                        val lower = model.lowercase()
+                        when {
+                            "flash-lite" in lower && "preview" !in lower -> 0
+                            "flash" in lower && "preview" !in lower -> 1
+                            "flash-lite" in lower -> 2
+                            "flash" in lower -> 3
+                            else -> 4
+                        }
+                    },
+                    { model ->
+                        val version = Regex("gemini-(\\d+(?:\\.\\d+)?)").find(model.lowercase())
+                            ?.groupValues?.getOrNull(1)?.toDoubleOrNull() ?: 0.0
+                        -version
+                    },
+                    { it }
+                )
+            )
+        }.getOrDefault(emptyList())
+
+        internal fun mapHttpError(code: Int, rawErrorBody: String): Pair<GeminiErrorReason, String> {
+            val lower = rawErrorBody.lowercase()
+            return when {
+                code == 400 && ("api key" in lower || "api_key_invalid" in lower) ->
+                    GeminiErrorReason.INVALID_KEY to "یہ Gemini چابی درست نہیں ہے۔ والدین سیٹنگز میں دوبارہ چیک کریں۔"
+                code == 401 || code == 403 ->
+                    GeminiErrorReason.INVALID_KEY to "Gemini چابی کو اجازت نہیں ملی۔ براہِ کرم اپنی درست چابی چیک کریں۔"
+                code == 429 ->
+                    GeminiErrorReason.QUOTA_EXCEEDED to "آپ کی Gemini چابی کا کوٹہ ختم ہو گیا ہے۔ ابھی آف لائن جواب اور فون کی آواز چل رہی ہے۔"
+                else ->
+                    GeminiErrorReason.SERVER_ERROR to "آن لائن سروس دستیاب نہیں۔ ابھی آف لائن جواب اور فون کی آواز استعمال ہو رہی ہے۔"
+            }
+        }
+
+        internal fun buildChatRequestBody(
+            userPrompt: String,
+            history: List<ChatMessage>,
+            maxOutputTokens: Int = 220
+        ): JSONObject {
+            val contents = JSONArray()
+            history.forEach { msg ->
+                val text = msg.senderUrdu.trim()
+                if (text.isNotBlank() && !msg.id.startsWith("welcome")) {
+                    contents.put(
+                        JSONObject()
+                            .put("role", if (msg.isUser) "user" else "model")
+                            .put("parts", JSONArray().put(JSONObject().put("text", text)))
+                    )
+                }
+            }
+            contents.put(
+                JSONObject()
+                    .put("role", "user")
+                    .put("parts", JSONArray().put(JSONObject().put("text", userPrompt)))
+            )
+
+            val safetySettings = JSONArray()
+            SAFETY_CATEGORIES.forEach { cat ->
+                safetySettings.put(
+                    JSONObject()
+                        .put("category", cat)
+                        .put("threshold", "BLOCK_LOW_AND_ABOVE")
+                )
+            }
+
+            return JSONObject()
+                .put(
+                    "system_instruction",
+                    JSONObject().put(
+                        "parts",
+                        JSONArray().put(JSONObject().put("text", KID_SAFE_SYSTEM_INSTRUCTION))
+                    )
+                )
+                .put("contents", contents)
+                .put("safetySettings", safetySettings)
+                .put(
+                    "generationConfig",
+                    JSONObject()
+                        .put("temperature", 0.6)
+                        .put("maxOutputTokens", maxOutputTokens)
+                )
+        }
+
+        internal fun buildAudioChatRequestBody(
+            audioBase64: String,
+            mimeType: String,
+            history: List<ChatMessage>,
+            isEchoMode: Boolean = false
+        ): JSONObject {
+            val contents = JSONArray()
+            history.forEach { msg ->
+                val text = msg.senderUrdu.trim()
+                if (text.isNotBlank() && !msg.id.startsWith("welcome") && text != SAFE_HIDDEN_TRANSCRIPT) {
+                    contents.put(
+                        JSONObject()
+                            .put("role", if (msg.isUser) "user" else "model")
+                            .put("parts", JSONArray().put(JSONObject().put("text", text)))
+                    )
+                }
+            }
+
+            val instruction = if (isEchoMode) {
+                "Listen carefully to the child's voice clip and transcribe EXACTLY what they said into clean Urdu (Nastaliq script). " +
+                    "Return ONLY raw JSON: {\"transcript\":\"exact Urdu words spoken\",\"reply\":\"\"}. " +
+                    "If the audio is silent or unintelligible, return {\"transcript\":\"\",\"reply\":\"\"}. " +
+                    "Never use Hindi/Devanagari script or markdown."
+            } else {
+                "Listen carefully to the child's voice clip. " +
+                    "1) Transcribe what the child said into accurate, simple Urdu (Nastaliq script) in \"transcript\". " +
+                    "2) Write Mithu's warm, cheerful, strictly child-safe Urdu reply (2 to 3 short simple sentences) in \"reply\". " +
+                    "Return ONLY raw JSON: {\"transcript\":\"...\",\"reply\":\"...\"}. " +
+                    "If the audio is silent or unintelligible, return {\"transcript\":\"\",\"reply\":\"\"}. " +
+                    "Never use Hindi/Devanagari script, URLs, or markdown."
+            }
+
+            val userParts = JSONArray()
+                .put(
+                    JSONObject().put(
+                        "inlineData",
+                        JSONObject()
+                            .put("mimeType", mimeType)
+                            .put("data", audioBase64)
+                    )
+                )
+                .put(JSONObject().put("text", instruction))
+
+            contents.put(
+                JSONObject()
+                    .put("role", "user")
+                    .put("parts", userParts)
+            )
+
+            val safetySettings = JSONArray()
+            SAFETY_CATEGORIES.forEach { cat ->
+                safetySettings.put(
+                    JSONObject()
+                        .put("category", cat)
+                        .put("threshold", "BLOCK_LOW_AND_ABOVE")
+                )
+            }
+
+            return JSONObject()
+                .put(
+                    "system_instruction",
+                    JSONObject().put(
+                        "parts",
+                        JSONArray().put(JSONObject().put("text", KID_SAFE_SYSTEM_INSTRUCTION))
+                    )
+                )
+                .put("contents", contents)
+                .put("safetySettings", safetySettings)
+                .put(
+                    "generationConfig",
+                    JSONObject()
+                        .put("temperature", 0.4)
+                        .put("maxOutputTokens", 280)
+                        .put("responseMimeType", "application/json")
+                )
+        }
+
+        internal fun buildTtsRequestBody(urduText: String): JSONObject {
+            val vocalized = UrduPronunciationHelper.vocalizeForTts(urduText)
+            return JSONObject()
+                .put(
+                    "contents",
+                    JSONArray().put(
+                        JSONObject().put(
+                            "parts",
+                            JSONArray().put(
+                                JSONObject().put(
+                                    "text",
+                                    "Read this Urdu text aloud clearly, warmly, and gently for a child: $vocalized"
+                                )
+                            )
+                        )
+                    )
+                )
+                .put(
+                    "generationConfig",
+                    JSONObject()
+                        .put("responseModalities", JSONArray().put("AUDIO"))
+                        .put(
+                            "speechConfig",
+                            JSONObject().put(
+                                "voiceConfig",
+                                JSONObject().put(
+                                    "prebuiltVoiceConfig",
+                                    JSONObject().put("voiceName", "Aoede")
+                                )
+                            )
+                        )
+                )
+        }
+
+        private fun extractJsonObject(raw: String): JSONObject? {
+            val cleaned = raw
+                .replace(Regex("```json", RegexOption.IGNORE_CASE), "")
+                .replace("```", "")
+                .trim()
+            val start = cleaned.indexOf('{')
+            val end = cleaned.lastIndexOf('}')
+            if (start < 0 || end <= start) return null
+            return runCatching {
+                JSONObject(cleaned.substring(start, end + 1))
+            }.getOrNull()
+        }
+
+        internal fun parseDailyWordJson(raw: String): GeneratedDailyWord? {
+            val obj = extractJsonObject(raw) ?: return null
+            val word = sanitizeReplyText(obj.optString("word"))
+            val english = sanitizeReplyText(obj.optString("english"))
+            val roman = sanitizeReplyText(obj.optString("roman"))
+            val letterRaw = obj.optString("letter").trim()
+            val letter = if (letterRaw.isNotEmpty()) letterRaw.take(1) else word.take(1)
+            val emoji = obj.optString("emoji").trim().ifBlank { "✨" }.take(4)
+
+            if (word.isBlank() || english.isBlank() || letter.isBlank()) return null
+            if (checkLocalOutputSafety(word) !is SafetyCheckResult.Safe) return null
+            if (checkLocalOutputSafety(english) !is SafetyCheckResult.Safe) return null
+            if (word.contains(' ') && word.split(' ').size > 2) return null
+
+            return GeneratedDailyWord(
+                letterChar = letter,
+                wordUrdu = word,
+                english = english,
+                roman = roman.ifBlank { UrduPronunciationHelper.romanFallbackForWord(word) },
+                emoji = emoji
+            )
+        }
+
+        internal fun parseDailySentenceJson(raw: String): GeneratedDailySentence? {
+            val obj = extractJsonObject(raw) ?: return null
+            val urdu = sanitizeReplyText(obj.optString("urdu"))
+            val english = sanitizeReplyText(obj.optString("english"))
+            val roman = sanitizeReplyText(obj.optString("roman"))
+            val emoji = obj.optString("emoji").trim().ifBlank { "✨" }.take(4)
+
+            if (urdu.isBlank() || english.isBlank()) return null
+            if (checkLocalOutputSafety(urdu) !is SafetyCheckResult.Safe) return null
+            if (checkLocalOutputSafety(english) !is SafetyCheckResult.Safe) return null
+            if (urdu.length > 100) return null
+
+            return GeneratedDailySentence(
+                sentenceUrdu = urdu,
+                english = english,
+                roman = roman.ifBlank { UrduPronunciationHelper.romanFallbackForWord(urdu) },
+                emoji = emoji
+            )
+        }
+
+        internal fun parseVoiceChatJson(raw: String, isEchoMode: Boolean = false): Pair<String, String>? {
+            val obj = extractJsonObject(raw) ?: return null
+            val transcript = sanitizeTranscriptText(obj.optString("transcript"))
+            val reply = sanitizeTranscriptText(obj.optString("reply"))
+            if (transcript.isBlank()) return null
+            if (!isEchoMode && reply.isBlank()) return null
+            return transcript to reply
+        }
+    }
+}

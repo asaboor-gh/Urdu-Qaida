@@ -1,0 +1,72 @@
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="48dp"
+    android:height="48dp"
+    android:viewportWidth="48"
+    android:viewportHeight="48">
+
+    <!-- Green Stem and Leaf -->
+    <path
+        android:fillColor="#2E7D32"
+        android:pathData="M23,5 C24,4 25,4 26,5 C26,7 25,8 24,9 L23,9 Z" />
+    <path
+        android:fillColor="#43A047"
+        android:pathData="M25,6 C29,5 34,7 35,11 C32,13 28,11 25,8 Z" />
+
+    <!-- Distinctive Pomegranate Crown / Calyx (5-pointed serrated crown) -->
+    <path
+        android:fillColor="#880E4F"
+        android:pathData="M17,14 L19,8 L22,12 L24,7 L26,12 L29,8 L31,14 Z" />
+    <path
+        android:fillColor="#AD1457"
+        android:pathData="M19,13 L21,10 L23,12 L24,9 L25,12 L27,10 L29,13 Z" />
+
+    <!-- Main Pomegranate Fruit Body -->
+    <path
+        android:fillColor="#C2185B"
+        android:pathData="M24,12 C32,12 39,18 39,27 C39,35 32,41 24,41 C16,41 9,35 9,27 C9,18 16,12 24,12 Z" />
+
+    <!-- Shadow / Shading on Right -->
+    <path
+        android:fillColor="#880E4F"
+        android:pathData="M24,12 C28,12 39,18 39,27 C39,35 32,41 24,41 C30,39 36,34 36,27 C36,20 30,13 24,12 Z" />
+
+    <!-- Top Highlight on Left -->
+    <path
+        android:fillColor="#EC407A"
+        android:pathData="M20,14 C15,16 11,21 11,27 C11,29 12,32 13,34 C12,30 13,22 18,17 C20,15 22,14 24,13 C22,13 21,13 20,14 Z" />
+
+    <!-- Aril Cutaway Window (Showing ruby seeds) -->
+    <path
+        android:fillColor="#FFF0F5"
+        android:pathData="M16,25 C16,21 21,19 26,20 C28,24 28,29 25,32 C20,33 16,30 16,25 Z" />
+    <path
+        android:fillColor="#AD1457"
+        android:pathData="M17,25 C17,22 21,20 25,21 C27,24 27,28 24,31 C20,32 17,29 17,25 Z" />
+
+    <!-- Individual Ruby Aril Seeds -->
+    <path
+        android:fillColor="#E91E63"
+        android:pathData="M19,23 C20,23 21,24 21,25 C21,26 20,27 19,27 C18,27 17,26 17,25 C17,24 18,23 19,23 Z" />
+    <path
+        android:fillColor="#FF4081"
+        android:pathData="M19.5,23.5 C20,23.5 20.5,24 20.5,24.5 C20.5,25 20,25.5 19.5,25.5 Z" />
+
+    <path
+        android:fillColor="#D81B60"
+        android:pathData="M23,22 C24,22 25,23 25,24 C25,25 24,26 23,26 C22,26 21,25 21,24 C21,23 22,22 23,22 Z" />
+    <path
+        android:fillColor="#FF80AB"
+        android:pathData="M23.5,22.5 C24,22.5 24.5,23 24.5,23.5 C24.5,24 24,24.5 23.5,24.5 Z" />
+
+    <path
+        android:fillColor="#E91E63"
+        android:pathData="M21,27 C22,27 23,28 23,29 C23,30 22,31 21,31 C20,31 19,30 19,29 C19,28 20,27 21,27 Z" />
+    <path
+        android:fillColor="#FF80AB"
+        android:pathData="M21.5,27.5 C22,27.5 22.5,28 22.5,28.5 C22.5,29 22,29.5 21.5,29.5 Z" />
+
+    <path
+        android:fillColor="#C2185B"
+        android:pathData="M24,26 C25,26 26,27 26,28 C26,29 25,30 24,30 C23,30 22,29 22,28 C22,27 23,26 24,26 Z" />
+
+</vector>

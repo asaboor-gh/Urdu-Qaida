@@ -35,6 +35,7 @@ data class SpeechPlayerState(
     val hasUrduVoice: Boolean = false,
     val isSpeaking: Boolean = false,
     val isSynthesizing: Boolean = false,
+    val activeSpeechText: String? = null,
     val speed: SpeechSpeed = SpeechSpeed.NORMAL,
     val lastErrorUrdu: String? = null
 )
@@ -66,6 +67,7 @@ class UnifiedSpeechPlayer(
     @Volatile
     private var activePcmTrack: AudioTrack? = null
     private var speechJob: Job? = null
+    private var prefetchJob: Job? = null
     private val speechGeneration = AtomicLong(0L)
     @Volatile
     private var activeUtteranceId: String? = null
@@ -193,12 +195,14 @@ class UnifiedSpeechPlayer(
         val interrupted = activeSequenceOnInterrupted
         activeSequenceOnInterrupted = null
         activeUtteranceId = null
+        prefetchJob?.cancel()
+        prefetchJob = null
         speechJob?.cancel()
         speechJob = null
         stopActivePcmTrack()
         utteranceWaiters.clear()
         runCatching { tts?.stop() }
-        _state.update { it.copy(isSpeaking = false, isSynthesizing = false) }
+        _state.update { it.copy(isSpeaking = false, isSynthesizing = false, activeSpeechText = null) }
         interrupted?.invoke()
     }
 
@@ -239,10 +243,10 @@ class UnifiedSpeechPlayer(
                         expectedGen = myGen
                     )
                     if (!isActive || speechGeneration.get() != myGen) return@launch
-                    _state.update { it.copy(isSpeaking = false, isSynthesizing = false) }
+                    _state.update { it.copy(isSpeaking = false, isSynthesizing = false, activeSpeechText = null) }
                     onFinished?.invoke()
                 } else {
-                    _state.update { it.copy(isSynthesizing = false, lastErrorUrdu = null) }
+                    _state.update { it.copy(isSynthesizing = false, activeSpeechText = clean, lastErrorUrdu = null) }
                     speakLocalImmediate(
                         urduText = clean,
                         phoneticFallback = phoneticFallback,
@@ -281,9 +285,15 @@ class UnifiedSpeechPlayer(
 
                     onSegmentStarted(index)
                     if (useGeminiOnly) {
+                        val nextSegment = urduSegments.drop(index + 1).firstOrNull { it.isNotBlank() }?.trim()
                         val played = playGeminiClipStrict(
                             urduText = text,
-                            expectedGen = myGen
+                            expectedGen = myGen,
+                            onPlaybackStarted = {
+                                if (!nextSegment.isNullOrBlank()) {
+                                    scheduleNextLinePrefetch(nextSegment, myGen)
+                                }
+                            }
                         )
                         if (!isActive || speechGeneration.get() != myGen) return@launch
                         if (!played) {
@@ -291,7 +301,7 @@ class UnifiedSpeechPlayer(
                             return@launch
                         }
                     } else {
-                        _state.update { it.copy(isSynthesizing = false, lastErrorUrdu = null) }
+                        _state.update { it.copy(isSynthesizing = false, activeSpeechText = text, lastErrorUrdu = null) }
                         val fallbackText = formatForLocalTts(
                             urduText = text,
                             phoneticFallback = romanFallbacks.getOrNull(index).orEmpty()
@@ -300,15 +310,31 @@ class UnifiedSpeechPlayer(
                     }
 
                     if (index < urduSegments.lastIndex) {
-                        delay(220L)
+                        delay(180L)
                     }
                 }
             } finally {
                 if (speechGeneration.get() == myGen) {
+                    prefetchJob?.cancel()
+                    prefetchJob = null
                     activeSequenceOnInterrupted = null
-                    _state.update { it.copy(isSpeaking = false, isSynthesizing = false) }
+                    _state.update { it.copy(isSpeaking = false, isSynthesizing = false, activeSpeechText = null) }
                     onFinished()
                 }
+            }
+        }
+    }
+
+    private fun scheduleNextLinePrefetch(nextText: String, expectedGen: Long) {
+        val key = apiKeyProvider()?.takeIf { it.isNotBlank() } ?: return
+        val cacheKey = cache.normalizeKey(nextText)
+        if (cache.has(cacheKey)) return
+        prefetchJob?.cancel()
+        prefetchJob = scope.launch {
+            if (!isActive || speechGeneration.get() != expectedGen) return@launch
+            val prefetched = geminiClient.prefetchUrduTts(key, nextText) ?: return@launch
+            if (isActive && speechGeneration.get() == expectedGen) {
+                cache.put(cacheKey, prefetched)
             }
         }
     }
@@ -318,6 +344,8 @@ class UnifiedSpeechPlayer(
         val interrupted = activeSequenceOnInterrupted
         activeSequenceOnInterrupted = null
         activeUtteranceId = null
+        prefetchJob?.cancel()
+        prefetchJob = null
         speechJob?.cancel()
         speechJob = null
         stopActivePcmTrack()
@@ -329,13 +357,15 @@ class UnifiedSpeechPlayer(
 
     private suspend fun playGeminiClipStrict(
         urduText: String,
-        expectedGen: Long
+        expectedGen: Long,
+        onPlaybackStarted: (() -> Unit)? = null
     ): Boolean {
         val key = apiKeyProvider()?.takeIf { it.isNotBlank() } ?: run {
             _state.update {
                 it.copy(
                     isSpeaking = false,
                     isSynthesizing = false,
+                    activeSpeechText = null,
                     lastErrorUrdu = "Gemini چابی موجود نہیں۔ والدین سیٹنگز میں چابی شامل کریں یا Device TTS منتخب کریں۔"
                 )
             }
@@ -345,69 +375,208 @@ class UnifiedSpeechPlayer(
         val cacheKey = cache.normalizeKey(urduText)
         val cached = cache.get(cacheKey)
         if (cached != null) {
-            _state.update { it.copy(isSpeaking = true, isSynthesizing = false, lastErrorUrdu = null) }
+            _state.update {
+                it.copy(
+                    isSpeaking = true,
+                    isSynthesizing = false,
+                    activeSpeechText = urduText,
+                    lastErrorUrdu = null
+                )
+            }
+            onPlaybackStarted?.invoke()
             return playPcm16Mono(cached.pcmBytes, cached.sampleRateHz, expectedGen)
         }
 
-        _state.update { it.copy(isSpeaking = true, isSynthesizing = true, lastErrorUrdu = null) }
-        return when (val result = geminiClient.synthesizeUrduTtsDetailed(key, urduText)) {
+        _state.update {
+            it.copy(
+                isSpeaking = true,
+                isSynthesizing = true,
+                activeSpeechText = urduText,
+                lastErrorUrdu = null
+            )
+        }
+
+        var streamTrack: AudioTrack? = null
+        var streamRateHz = 24_000
+        var totalBytesWritten = 0L
+        var streamStartMs = 0L
+        var streamFailed = false
+
+        fun cleanupStreamTrack() {
+            val track = streamTrack ?: return
+            streamTrack = null
+            synchronized(trackLock) {
+                if (activePcmTrack === track) {
+                    activePcmTrack = null
+                }
+            }
+            runCatching { track.stop() }
+            runCatching { track.release() }
+        }
+
+        val result = try {
+            geminiClient.synthesizeUrduTtsStream(key, urduText) { chunk, sampleRateHz ->
+                if (!currentCoroutineContext().isActive || speechGeneration.get() != expectedGen) {
+                    throw CancellationException("Stream playback superseded")
+                }
+                if (streamTrack == null) {
+                    streamRateHz = sampleRateHz
+                    val minBuffer = AudioTrack.getMinBufferSize(
+                        sampleRateHz,
+                        AudioFormat.CHANNEL_OUT_MONO,
+                        AudioFormat.ENCODING_PCM_16BIT
+                    ).coerceAtLeast(sampleRateHz) // ~0.5s buffer prevents underrun glitches
+                    val created = AudioTrack.Builder()
+                        .setAudioAttributes(
+                            AudioAttributes.Builder()
+                                .setUsage(AudioAttributes.USAGE_MEDIA)
+                                .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH)
+                                .build()
+                        )
+                        .setAudioFormat(
+                            AudioFormat.Builder()
+                                .setEncoding(AudioFormat.ENCODING_PCM_16BIT)
+                                .setSampleRate(sampleRateHz)
+                                .setChannelMask(AudioFormat.CHANNEL_OUT_MONO)
+                                .build()
+                        )
+                        .setBufferSizeInBytes(maxOf(minBuffer * 2, chunk.size))
+                        .setTransferMode(AudioTrack.MODE_STREAM)
+                        .build()
+
+                    val registered = synchronized(trackLock) {
+                        if (speechGeneration.get() == expectedGen) {
+                            activePcmTrack = created
+                            true
+                        } else {
+                            false
+                        }
+                    }
+                    if (!registered) {
+                        runCatching { created.release() }
+                        throw CancellationException("Stream track registration superseded")
+                    }
+                    streamTrack = created
+                    created.play()
+                    streamStartMs = System.currentTimeMillis()
+                    _state.update {
+                        it.copy(
+                            isSpeaking = true,
+                            isSynthesizing = false,
+                            activeSpeechText = urduText,
+                            lastErrorUrdu = null
+                        )
+                    }
+                    onPlaybackStarted?.invoke()
+                }
+                val track = streamTrack ?: return@synthesizeUrduTtsStream
+                var offset = 0
+                while (offset < chunk.size && currentCoroutineContext().isActive && speechGeneration.get() == expectedGen) {
+                    val written = track.write(chunk, offset, chunk.size - offset, AudioTrack.WRITE_BLOCKING)
+                    if (written <= 0) {
+                        streamFailed = true
+                        break
+                    }
+                    offset += written
+                    totalBytesWritten += written
+                }
+            }
+        } catch (e: CancellationException) {
+            cleanupStreamTrack()
+            throw e
+        }
+
+        return when (result) {
             is GeminiTtsResult.Success -> {
                 if (!currentCoroutineContext().isActive || speechGeneration.get() != expectedGen) {
+                    cleanupStreamTrack()
                     return false
                 }
                 cache.put(cacheKey, result.audio)
-                _state.update { it.copy(isSpeaking = true, isSynthesizing = false, lastErrorUrdu = null) }
-                val played = playPcm16Mono(result.audio.pcmBytes, result.audio.sampleRateHz, expectedGen)
-                if (!played && currentCoroutineContext().isActive && speechGeneration.get() == expectedGen) {
+                if (streamTrack != null && !streamFailed) {
+                    try {
+                        val totalDurationMs = ((totalBytesWritten / 2L) * 1000L / streamRateHz).coerceIn(100L, 60_000L)
+                        val elapsedMs = (System.currentTimeMillis() - streamStartMs).coerceAtLeast(0L)
+                        val remainingMs = (totalDurationMs - elapsedMs + 140L).coerceAtLeast(0L)
+                        if (remainingMs > 0L) {
+                            delay(remainingMs)
+                        }
+                        true
+                    } finally {
+                        cleanupStreamTrack()
+                    }
+                } else {
+                    cleanupStreamTrack()
                     _state.update {
                         it.copy(
-                            isSpeaking = false,
+                            isSpeaking = true,
                             isSynthesizing = false,
-                            lastErrorUrdu = "Gemini آواز چلانے میں مسئلہ ہوا۔ دوبارہ کوشش کریں یا Device TTS منتخب کریں۔"
+                            activeSpeechText = urduText,
+                            lastErrorUrdu = null
                         )
                     }
+                    onPlaybackStarted?.invoke()
+                    val played = playPcm16Mono(result.audio.pcmBytes, result.audio.sampleRateHz, expectedGen)
+                    if (!played && currentCoroutineContext().isActive && speechGeneration.get() == expectedGen) {
+                        _state.update {
+                            it.copy(
+                                isSpeaking = false,
+                                isSynthesizing = false,
+                                activeSpeechText = null,
+                                lastErrorUrdu = "Gemini آواز چلانے میں مسئلہ ہوا۔ دوبارہ کوشش کریں یا Device TTS منتخب کریں۔"
+                            )
+                        }
+                    }
+                    played
                 }
-                played
             }
             GeminiTtsResult.QuotaExhausted -> {
+                cleanupStreamTrack()
                 Log.w(TAG, "Gemini TTS rate limit/busy (strict Gemini mode; no device TTS fallback)")
                 _state.update {
                     it.copy(
                         isSpeaking = false,
                         isSynthesizing = false,
+                        activeSpeechText = null,
                         lastErrorUrdu = "Gemini آواز ابھی مصروف ہے — ایک لمحے بعد دوبارہ دبائیں یا Device TTS پر سوئچ کریں۔"
                     )
                 }
                 false
             }
             GeminiTtsResult.InvalidKey -> {
+                cleanupStreamTrack()
                 Log.w(TAG, "Gemini TTS invalid key (strict Gemini mode; no device TTS fallback)")
                 _state.update {
                     it.copy(
                         isSpeaking = false,
                         isSynthesizing = false,
+                        activeSpeechText = null,
                         lastErrorUrdu = "Gemini چابی قبول نہیں ہوئی۔ والدین سیٹنگز میں چابی چیک کریں یا Device TTS پر سوئچ کریں۔"
                     )
                 }
                 false
             }
             GeminiTtsResult.NetworkError -> {
+                cleanupStreamTrack()
                 Log.w(TAG, "Gemini TTS network/timeout error (strict Gemini mode; no device TTS fallback)")
                 _state.update {
                     it.copy(
                         isSpeaking = false,
                         isSynthesizing = false,
+                        activeSpeechText = null,
                         lastErrorUrdu = "Gemini آواز تک رسائی نہیں ہو سکی (انٹرنیٹ یا تاخیر)۔ دوبارہ دبائیں یا Device TTS پر سوئچ کریں۔"
                     )
                 }
                 false
             }
             GeminiTtsResult.Unavailable -> {
+                cleanupStreamTrack()
                 Log.w(TAG, "Gemini TTS unavailable (strict Gemini mode; no device TTS fallback)")
                 _state.update {
                     it.copy(
                         isSpeaking = false,
                         isSynthesizing = false,
+                        activeSpeechText = null,
                         lastErrorUrdu = "Gemini آواز ابھی دستیاب نہیں۔ دوبارہ کوشش کریں یا Device TTS پر سوئچ کریں۔"
                     )
                 }

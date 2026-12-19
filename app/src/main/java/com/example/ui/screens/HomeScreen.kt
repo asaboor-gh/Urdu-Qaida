@@ -82,6 +82,8 @@ import com.example.data.SentenceLesson
 import com.example.data.StoryLesson
 import com.example.data.UrduLetter
 import com.example.ui.components.BouncyQaidaCard
+import com.example.ui.components.LocalSpeechStatus
+import com.example.ui.components.QaidaAnimatedSpeakerIcon
 import com.example.ui.components.RtlGridRow
 import com.example.ui.components.SectionHeaderPill
 import com.example.ui.components.UrduCenteredGlyph
@@ -977,6 +979,7 @@ private fun FeaturedSentenceCard(
                         )
                     }
                     Spacer(modifier = Modifier.width(8.dp))
+                    val speechStatus = LocalSpeechStatus.current
                     IconButton(
                         onClick = { onSpeakSentence(featuredSentence) },
                         modifier = Modifier
@@ -985,11 +988,14 @@ private fun FeaturedSentenceCard(
                             .size(48.dp)
                             .testTag("home_speak_sentence_button")
                     ) {
-                        Icon(
-                            imageVector = Icons.AutoMirrored.Filled.VolumeUp,
-                            contentDescription = "جملہ سنیں",
+                        QaidaAnimatedSpeakerIcon(
+                            isLoading = speechStatus.isLoadingText(featuredSentence.ttsUrdu),
+                            isSpeaking = speechStatus.isSpeakingText(featuredSentence.ttsUrdu),
                             tint = titleTint,
-                            modifier = Modifier.size(22.dp)
+                            ringColor = titleTint,
+                            iconSize = 22.dp,
+                            ringSize = 38.dp,
+                            contentDescription = "جملہ سنیں"
                         )
                     }
                 }

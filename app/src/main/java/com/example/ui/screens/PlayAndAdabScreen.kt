@@ -89,7 +89,9 @@ import com.example.ui.components.ClozeGameSection
 import com.example.ui.components.CountAndPickGameSection
 import com.example.ui.components.GupShupInputBar
 import com.example.ui.components.GupShupSection
+import com.example.ui.components.LocalSpeechStatus
 import com.example.ui.components.MemoryMatchGameSection
+import com.example.ui.components.QaidaAnimatedSpeakerIcon
 import com.example.ui.components.RtlGridRow
 import com.example.ui.components.SentenceBuilderGameSection
 import com.example.ui.components.UrduCenteredGlyph
@@ -702,10 +704,15 @@ private fun QuizPromptCard(
             ) {
                 CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        Icon(
-                            imageVector = Icons.AutoMirrored.Filled.VolumeUp,
-                            contentDescription = stringResource(R.string.quiz_play_again),
-                            modifier = Modifier.size(18.dp)
+                        val speechStatus = LocalSpeechStatus.current
+                        QaidaAnimatedSpeakerIcon(
+                            isLoading = speechStatus.isLoadingText(question.spokenUrdu),
+                            isSpeaking = speechStatus.isSpeakingText(question.spokenUrdu),
+                            tint = MaterialTheme.colorScheme.onPrimary,
+                            ringColor = MaterialTheme.colorScheme.onPrimary,
+                            iconSize = 18.dp,
+                            ringSize = 30.dp,
+                            contentDescription = stringResource(R.string.quiz_play_again)
                         )
                         Spacer(modifier = Modifier.width(6.dp))
                         UrduNastaliqText(

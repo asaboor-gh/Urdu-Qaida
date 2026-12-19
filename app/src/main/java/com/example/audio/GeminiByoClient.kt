@@ -12,6 +12,7 @@ import kotlinx.coroutines.withContext
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.BufferedReader
+import java.io.ByteArrayOutputStream
 import java.io.InputStreamReader
 import java.io.OutputStreamWriter
 import java.net.HttpURLConnection
@@ -388,6 +389,78 @@ class GeminiByoClient {
     }
 
     /**
+     * Prefetches a Gemini TTS clip for caching only (used for the very next line of an active story).
+     * Never plays audio directly and cancels cleanly if the caller stops.
+     */
+    suspend fun prefetchUrduTts(
+        apiKey: String,
+        urduText: String
+    ): GeminiAudioResult? = withContext(Dispatchers.IO) {
+        val cleanKey = apiKey.trim()
+        val cleanText = urduText.trim()
+        if (cleanKey.isBlank() || cleanText.isBlank()) return@withContext null
+        val body = buildTtsRequestBody(cleanText)
+        val primaryModel = TTS_MODELS.first()
+        when (val res = executePostCancellable(primaryModel, cleanKey, body, connectTimeoutMs = 6_000, readTimeoutMs = 16_000)) {
+            is HttpResult.Ok -> parseTtsAudio(res.body)?.takeIf { it.pcmBytes.isNotEmpty() }
+            is HttpResult.Err -> null
+        }
+    }
+
+    /**
+     * Low-latency streaming Gemini TTS synthesis using `:streamGenerateContent?alt=sse`.
+     * Delivers each decoded 16-bit LE PCM chunk via [onChunk] as soon as it arrives so playback
+     * begins much earlier than waiting for the full clip. Accumulates and returns the complete
+     * [GeminiAudioResult] for persistent caching. Falls back cleanly to non-streaming synthesis
+     * if the streaming endpoint returns no audio or an unsupported status.
+     */
+    suspend fun synthesizeUrduTtsStream(
+        apiKey: String,
+        urduText: String,
+        onChunk: suspend (pcmChunk: ByteArray, sampleRateHz: Int) -> Unit
+    ): GeminiTtsResult = withContext(Dispatchers.IO) {
+        val cleanKey = apiKey.trim()
+        val cleanText = urduText.trim()
+        if (cleanKey.isBlank() || cleanText.isBlank()) return@withContext GeminiTtsResult.Unavailable
+
+        val body = buildTtsRequestBody(cleanText)
+        var sawQuota = false
+        var sawNetwork = false
+        var emittedAnyChunk = false
+
+        // Try streaming on primary Flash TTS model first for fastest time-to-first-audio.
+        val primaryModel = TTS_MODELS.first()
+        val streamOutcome = executeTtsStreamCancellable(
+            model = primaryModel,
+            apiKey = cleanKey,
+            body = body,
+            connectTimeoutMs = 6_000,
+            readTimeoutMs = 16_000,
+            onChunk = { chunk, rate ->
+                emittedAnyChunk = true
+                onChunk(chunk, rate)
+            }
+        )
+        when (streamOutcome) {
+            is GeminiTtsResult.Success -> return@withContext streamOutcome
+            GeminiTtsResult.InvalidKey -> return@withContext GeminiTtsResult.InvalidKey
+            GeminiTtsResult.QuotaExhausted -> sawQuota = true
+            GeminiTtsResult.NetworkError -> sawNetwork = true
+            GeminiTtsResult.Unavailable -> Unit
+        }
+        // Avoid duplicating audio if streaming already emitted sound before failing mid-stream.
+        if (emittedAnyChunk) {
+            return@withContext when {
+                sawQuota -> GeminiTtsResult.QuotaExhausted
+                sawNetwork -> GeminiTtsResult.NetworkError
+                else -> GeminiTtsResult.Unavailable
+            }
+        }
+        // Transparent fallback to non-streaming synthesis (preserves full voice reliability).
+        return@withContext synthesizeUrduTtsDetailed(cleanKey, cleanText)
+    }
+
+    /**
      * Cancellable Gemini TTS synthesis returning a typed outcome so the speech arbiter can
      * distinguish transient errors from quota/key/network issues (cooldown) and abort sockets
      * immediately when superseded by a newer tap.
@@ -409,13 +482,13 @@ class GeminiByoClient {
                 if (!coroutineContext.isActive) {
                     throw CancellationException("Gemini TTS cancelled before retry")
                 }
-                delay(450L)
+                delay(250L)
             }
             for (model in TTS_MODELS) {
                 if (!coroutineContext.isActive) {
                     throw CancellationException("Gemini TTS cancelled before model attempt")
                 }
-                when (val res = executePostCancellable(model, cleanKey, body, timeoutMs = 16_000)) {
+                when (val res = executePostCancellable(model, cleanKey, body, connectTimeoutMs = 6_000, readTimeoutMs = 16_000)) {
                     is HttpResult.Ok -> {
                         val audio = parseTtsAudio(res.body)
                         if (audio != null && audio.pcmBytes.isNotEmpty()) {
@@ -569,11 +642,154 @@ class GeminiByoClient {
         }
     }
 
+    private suspend fun executeTtsStreamCancellable(
+        model: String,
+        apiKey: String,
+        body: JSONObject,
+        connectTimeoutMs: Int,
+        readTimeoutMs: Int,
+        onChunk: suspend (pcmChunk: ByteArray, sampleRateHz: Int) -> Unit
+    ): GeminiTtsResult {
+        val connRef = AtomicReference<HttpURLConnection?>(null)
+        val job = coroutineContext[Job]
+        val handle = job?.invokeOnCompletion { cause ->
+            if (cause != null) {
+                val pending = connRef.getAndSet(null)
+                if (pending != null) {
+                    if (Looper.myLooper() == Looper.getMainLooper()) {
+                        Thread { runCatching { pending.disconnect() } }.apply {
+                            isDaemon = true
+                            start()
+                        }
+                    } else {
+                        runCatching { pending.disconnect() }
+                    }
+                }
+            }
+        }
+        var shouldDisconnect = false
+        return try {
+            val url = URL("https://generativelanguage.googleapis.com/v1beta/models/$model:streamGenerateContent?alt=sse")
+            val conn = (url.openConnection() as HttpURLConnection).apply {
+                requestMethod = "POST"
+                connectTimeout = connectTimeoutMs
+                readTimeout = readTimeoutMs
+                doOutput = true
+                setRequestProperty("Content-Type", "application/json; charset=UTF-8")
+                setRequestProperty("Accept", "text/event-stream")
+                setRequestProperty("x-goog-api-key", apiKey)
+            }
+            if (!coroutineContext.isActive) {
+                shouldDisconnect = true
+                runCatching { conn.disconnect() }
+                throw CancellationException("Gemini TTS stream cancelled before connect")
+            }
+            connRef.set(conn)
+            OutputStreamWriter(conn.outputStream, Charsets.UTF_8).use { writer ->
+                writer.write(body.toString())
+                writer.flush()
+            }
+            val code = conn.responseCode
+            if (code !in 200..299) {
+                val errorText = conn.errorStream?.use {
+                    BufferedReader(InputStreamReader(it, Charsets.UTF_8)).readText()
+                }.orEmpty()
+                val (reason, _) = mapHttpError(code, errorText)
+                Log.w(
+                    "GeminiByoClient",
+                    "TTS stream model $model failed: reason=$reason code=$code detail=${extractApiErrorMessage(errorText, apiKey)}"
+                )
+                return when (reason) {
+                    GeminiErrorReason.INVALID_KEY -> GeminiTtsResult.InvalidKey
+                    GeminiErrorReason.QUOTA_EXCEEDED -> GeminiTtsResult.QuotaExhausted
+                    GeminiErrorReason.NETWORK_ERROR -> GeminiTtsResult.NetworkError
+                    else -> GeminiTtsResult.Unavailable
+                }
+            }
+
+            val fullPcm = ByteArrayOutputStream()
+            var detectedRate = 24000
+            var pendingOddByte: Byte? = null
+            val dataBuffer = StringBuilder()
+
+            suspend fun flushEvent() {
+                if (dataBuffer.isEmpty()) return
+                val payload = dataBuffer.toString().trim()
+                dataBuffer.setLength(0)
+                if (payload.isEmpty() || payload == "[DONE]") return
+                val chunkResult = parseTtsAudio(payload) ?: return
+                if (chunkResult.pcmBytes.isEmpty()) return
+                detectedRate = chunkResult.sampleRateHz
+
+                // Ensure every emitted chunk is sample-aligned (even byte count for PCM 16-bit).
+                val combined = if (pendingOddByte != null) {
+                    ByteArray(chunkResult.pcmBytes.size + 1).also {
+                        it[0] = pendingOddByte!!
+                        System.arraycopy(chunkResult.pcmBytes, 0, it, 1, chunkResult.pcmBytes.size)
+                    }
+                } else {
+                    chunkResult.pcmBytes
+                }
+                val emitSize = combined.size and 1.inv()
+                pendingOddByte = if (combined.size > emitSize) combined[combined.size - 1] else null
+                if (emitSize > 0) {
+                    val aligned = if (emitSize == combined.size) combined else combined.copyOf(emitSize)
+                    fullPcm.write(aligned)
+                    onChunk(aligned, detectedRate)
+                }
+            }
+
+            BufferedReader(InputStreamReader(conn.inputStream, Charsets.UTF_8), 8192).use { reader ->
+                while (true) {
+                    if (!coroutineContext.isActive) {
+                        shouldDisconnect = true
+                        throw CancellationException("Gemini TTS stream cancelled while reading")
+                    }
+                    val line = reader.readLine() ?: break
+                    when {
+                        line.startsWith("data:") -> {
+                            dataBuffer.append(line.substring(5).trimStart())
+                        }
+                        line.isEmpty() -> {
+                            flushEvent()
+                        }
+                    }
+                }
+                flushEvent()
+            }
+
+            val bytes = fullPcm.toByteArray()
+            if (bytes.size >= 2) {
+                GeminiTtsResult.Success(GeminiAudioResult(pcmBytes = bytes, sampleRateHz = detectedRate))
+            } else {
+                GeminiTtsResult.Unavailable
+            }
+        } catch (e: CancellationException) {
+            shouldDisconnect = true
+            throw e
+        } catch (e: Exception) {
+            shouldDisconnect = true
+            if (!coroutineContext.isActive) {
+                throw CancellationException("Gemini TTS stream cancelled", e)
+            }
+            Log.w("GeminiByoClient", "TTS stream error: ${e.javaClass.simpleName}: ${e.localizedMessage?.take(120)}")
+            GeminiTtsResult.NetworkError
+        } finally {
+            handle?.dispose()
+            val conn = connRef.getAndSet(null)
+            // Keep healthy pooled TLS sockets warm for faster consecutive taps.
+            if (shouldDisconnect) {
+                runCatching { conn?.disconnect() }
+            }
+        }
+    }
+
     private suspend fun executePostCancellable(
         model: String,
         apiKey: String,
         body: JSONObject,
-        timeoutMs: Int
+        connectTimeoutMs: Int = 6_000,
+        readTimeoutMs: Int = 16_000
     ): HttpResult {
         val connRef = AtomicReference<HttpURLConnection?>(null)
         val job = coroutineContext[Job]
@@ -592,17 +808,19 @@ class GeminiByoClient {
                 }
             }
         }
+        var shouldDisconnect = false
         return try {
             val url = URL("https://generativelanguage.googleapis.com/v1beta/models/$model:generateContent")
             val conn = (url.openConnection() as HttpURLConnection).apply {
                 requestMethod = "POST"
-                connectTimeout = timeoutMs
-                readTimeout = timeoutMs
+                connectTimeout = connectTimeoutMs
+                readTimeout = readTimeoutMs
                 doOutput = true
                 setRequestProperty("Content-Type", "application/json; charset=UTF-8")
                 setRequestProperty("x-goog-api-key", apiKey)
             }
             if (!coroutineContext.isActive) {
+                shouldDisconnect = true
                 runCatching { conn.disconnect() }
                 throw CancellationException("Gemini TTS request cancelled before connect")
             }
@@ -624,8 +842,10 @@ class GeminiByoClient {
                 HttpResult.Err(reason, msg, code, extractApiErrorMessage(text, apiKey))
             }
         } catch (e: CancellationException) {
+            shouldDisconnect = true
             throw e
         } catch (e: Exception) {
+            shouldDisconnect = true
             if (!coroutineContext.isActive) {
                 throw CancellationException("Gemini TTS request cancelled", e)
             }
@@ -638,7 +858,11 @@ class GeminiByoClient {
             )
         } finally {
             handle?.dispose()
-            runCatching { connRef.getAndSet(null)?.disconnect() }
+            val conn = connRef.getAndSet(null)
+            // Only close the socket on error/cancellation so HttpURLConnection reuses TLS keep-alive.
+            if (shouldDisconnect) {
+                runCatching { conn?.disconnect() }
+            }
         }
     }
 

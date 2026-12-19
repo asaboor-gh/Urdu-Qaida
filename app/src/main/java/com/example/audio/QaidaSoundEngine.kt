@@ -93,6 +93,8 @@ class QaidaSoundEngine(
                 hasApiKey = true,
                 useGeminiTts = true,
                 isSynthesizing = playerState.isSynthesizing,
+                isSpeaking = playerState.isSpeaking,
+                activeSpeechText = playerState.activeSpeechText,
                 lastErrorUrdu = playerState.lastErrorUrdu
             )
             hasKey -> SpeechStatusInfo(
@@ -103,6 +105,8 @@ class QaidaSoundEngine(
                 hasApiKey = true,
                 useGeminiTts = false,
                 isSynthesizing = false,
+                isSpeaking = playerState.isSpeaking,
+                activeSpeechText = playerState.activeSpeechText,
                 lastErrorUrdu = null
             )
             playerState.initFailed -> SpeechStatusInfo(
@@ -113,6 +117,8 @@ class QaidaSoundEngine(
                 hasApiKey = false,
                 useGeminiTts = false,
                 isSynthesizing = false,
+                isSpeaking = false,
+                activeSpeechText = null,
                 lastErrorUrdu = null
             )
             !playerState.isReady -> SpeechStatusInfo(
@@ -123,6 +129,8 @@ class QaidaSoundEngine(
                 hasApiKey = false,
                 useGeminiTts = false,
                 isSynthesizing = false,
+                isSpeaking = false,
+                activeSpeechText = null,
                 lastErrorUrdu = null
             )
             playerState.hasUrduVoice -> SpeechStatusInfo(
@@ -133,6 +141,8 @@ class QaidaSoundEngine(
                 hasApiKey = false,
                 useGeminiTts = false,
                 isSynthesizing = false,
+                isSpeaking = playerState.isSpeaking,
+                activeSpeechText = playerState.activeSpeechText,
                 lastErrorUrdu = null
             )
             else -> SpeechStatusInfo(
@@ -143,6 +153,8 @@ class QaidaSoundEngine(
                 hasApiKey = false,
                 useGeminiTts = false,
                 isSynthesizing = false,
+                isSpeaking = playerState.isSpeaking,
+                activeSpeechText = playerState.activeSpeechText,
                 lastErrorUrdu = null
             )
         }

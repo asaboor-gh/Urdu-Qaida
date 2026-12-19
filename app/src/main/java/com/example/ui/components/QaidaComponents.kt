@@ -7,9 +7,16 @@ import android.graphics.Typeface
 import android.text.Layout
 import android.text.StaticLayout
 import android.text.TextPaint
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
@@ -43,12 +50,14 @@ import androidx.compose.material.icons.filled.Sync
 import androidx.compose.material.icons.filled.VerifiedUser
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -71,6 +80,7 @@ import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.graphics.toArgb
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
@@ -739,16 +749,20 @@ fun QaidaTopBar(
                     ) {
                         Box(
                             modifier = Modifier
-                                .size(34.dp)
+                                .size(38.dp)
                                 .clip(CircleShape)
                                 .background(MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.55f)),
                             contentAlignment = Alignment.Center
                         ) {
-                            Icon(
-                                imageVector = if (soundEnabled) Icons.AutoMirrored.Filled.VolumeUp else Icons.AutoMirrored.Filled.VolumeOff,
-                                contentDescription = stringResource(if (soundEnabled) R.string.sound_on else R.string.sound_off),
+                            QaidaAnimatedSpeakerIcon(
+                                isLoading = soundEnabled && speechStatus.isSynthesizing,
+                                isSpeaking = soundEnabled && speechStatus.isSpeaking && !speechStatus.isSynthesizing,
                                 tint = MaterialTheme.colorScheme.primary,
-                                modifier = Modifier.size(19.dp)
+                                ringColor = MaterialTheme.colorScheme.primary,
+                                iconSize = 19.dp,
+                                ringSize = 36.dp,
+                                imageVector = if (soundEnabled) Icons.AutoMirrored.Filled.VolumeUp else Icons.AutoMirrored.Filled.VolumeOff,
+                                contentDescription = stringResource(if (soundEnabled) R.string.sound_on else R.string.sound_off)
                             )
                         }
                     }
@@ -779,6 +793,16 @@ fun QaidaTopBar(
                         }
                     }
                 }
+                }
+                if (soundEnabled && speechStatus.isSynthesizing) {
+                    LinearProgressIndicator(
+                        color = MaterialTheme.colorScheme.primary,
+                        trackColor = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.35f),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(2.5.dp)
+                            .testTag("topbar_speech_loading_bar")
+                    )
                 }
                 val ttsError = speechStatus.lastErrorUrdu
                 if (speechStatus.useGeminiTts && !ttsError.isNullOrBlank()) {
@@ -955,3 +979,152 @@ fun <T> RtlGridRow(
         }
     }
 }
+
+val LocalSpeechStatus = compositionLocalOf { SpeechStatusInfo() }
+
+/**
+ * Reusable speaker icon with a cheerful animated halo while waiting for Gemini TTS
+ * and a calm pulsing ring while audio is actively playing. Allocates zero infinite
+ * animations when idle.
+ */
+@Composable
+fun QaidaAnimatedSpeakerIcon(
+    isLoading: Boolean,
+    isSpeaking: Boolean = false,
+    tint: Color = MaterialTheme.colorScheme.primary,
+    ringColor: Color = tint,
+    iconSize: Dp = 18.dp,
+    ringSize: Dp = iconSize + 14.dp,
+    imageVector: ImageVector = Icons.AutoMirrored.Filled.VolumeUp,
+    contentDescription: String? = "سنیں",
+    modifier: Modifier = Modifier
+) {
+    Box(
+        modifier = modifier.size(if (isLoading || isSpeaking) ringSize else iconSize),
+        contentAlignment = Alignment.Center
+    ) {
+        if (isLoading) {
+            val transition = rememberInfiniteTransition(label = "speaker_loading")
+            val spin by transition.animateFloat(
+                initialValue = 0f,
+                targetValue = 360f,
+                animationSpec = infiniteRepeatable(
+                    animation = tween(durationMillis = 900, easing = LinearEasing),
+                    repeatMode = RepeatMode.Restart
+                ),
+                label = "speaker_spin"
+            )
+            val pulse by transition.animateFloat(
+                initialValue = 0f,
+                targetValue = 1f,
+                animationSpec = infiniteRepeatable(
+                    animation = tween(durationMillis = 820, easing = FastOutSlowInEasing),
+                    repeatMode = RepeatMode.Reverse
+                ),
+                label = "speaker_pulse"
+            )
+            Canvas(modifier = Modifier.size(ringSize)) {
+                val strokePx = 2.4.dp.toPx()
+                val inset = strokePx / 2f + 1.dp.toPx()
+                val arcSize = Size(size.width - inset * 2f, size.height - inset * 2f)
+                val topLeft = Offset(inset, inset)
+                val center = Offset(size.width / 2f, size.height / 2f)
+
+                // Soft breathing halo behind the spinner
+                drawCircle(
+                    color = ringColor.copy(alpha = 0.08f + 0.14f * pulse),
+                    radius = (size.minDimension / 2f) * (0.76f + 0.22f * pulse),
+                    center = center
+                )
+                // Faint circular track
+                drawArc(
+                    color = ringColor.copy(alpha = 0.24f),
+                    startAngle = 0f,
+                    sweepAngle = 360f,
+                    useCenter = false,
+                    topLeft = topLeft,
+                    size = arcSize,
+                    style = Stroke(width = strokePx, cap = StrokeCap.Round)
+                )
+                // Main spinning arc
+                drawArc(
+                    color = ringColor.copy(alpha = 0.95f),
+                    startAngle = spin,
+                    sweepAngle = 115f,
+                    useCenter = false,
+                    topLeft = topLeft,
+                    size = arcSize,
+                    style = Stroke(width = strokePx, cap = StrokeCap.Round)
+                )
+                // Trailing accent arc for playful motion
+                drawArc(
+                    color = ringColor.copy(alpha = 0.55f),
+                    startAngle = spin + 185f,
+                    sweepAngle = 42f,
+                    useCenter = false,
+                    topLeft = topLeft,
+                    size = arcSize,
+                    style = Stroke(width = strokePx, cap = StrokeCap.Round)
+                )
+            }
+            Icon(
+                imageVector = imageVector,
+                contentDescription = contentDescription,
+                tint = tint,
+                modifier = Modifier
+                    .size(iconSize)
+                    .graphicsLayer {
+                        val s = 0.92f + 0.12f * pulse
+                        scaleX = s
+                        scaleY = s
+                    }
+            )
+        } else if (isSpeaking) {
+            val transition = rememberInfiniteTransition(label = "speaker_playing")
+            val wave by transition.animateFloat(
+                initialValue = 0f,
+                targetValue = 1f,
+                animationSpec = infiniteRepeatable(
+                    animation = tween(durationMillis = 700, easing = FastOutSlowInEasing),
+                    repeatMode = RepeatMode.Reverse
+                ),
+                label = "speaker_wave"
+            )
+            Canvas(modifier = Modifier.size(ringSize)) {
+                val center = Offset(size.width / 2f, size.height / 2f)
+                val maxR = size.minDimension / 2f
+                drawCircle(
+                    color = ringColor.copy(alpha = 0.12f + 0.18f * wave),
+                    radius = maxR * (0.72f + 0.24f * wave),
+                    center = center
+                )
+                drawCircle(
+                    color = ringColor.copy(alpha = 0.25f + 0.35f * wave),
+                    radius = maxR * (0.80f + 0.15f * wave),
+                    center = center,
+                    style = Stroke(width = 1.6.dp.toPx())
+                )
+            }
+            Icon(
+                imageVector = imageVector,
+                contentDescription = contentDescription,
+                tint = tint,
+                modifier = Modifier
+                    .size(iconSize)
+                    .graphicsLayer {
+                        val s = 1f + 0.08f * wave
+                        scaleX = s
+                        scaleY = s
+                    }
+            )
+        } else {
+            Icon(
+                imageVector = imageVector,
+                contentDescription = contentDescription,
+                tint = tint,
+                modifier = Modifier.size(iconSize)
+            )
+        }
+    }
+}
+

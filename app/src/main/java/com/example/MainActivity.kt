@@ -62,6 +62,7 @@ import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import com.example.ui.QaidaViewModel
 import com.example.ui.components.AppTimeUpOverlay
+import com.example.ui.components.LocalSpeechStatus
 import com.example.ui.components.QaidaTopBar
 import com.example.ui.components.UrduNastaliqText
 import com.example.ui.screens.BasicsLibraryScreen
@@ -250,6 +251,7 @@ fun UrduQaidaApp(
     val navBottomPx = WindowInsets.navigationBars.getBottom(density)
     val isImeOpen = imeBottomPx > navBottomPx
 
+    CompositionLocalProvider(LocalSpeechStatus provides speechStatus) {
     BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
         val useRail = maxWidth >= 600.dp
         val isCompactHeight = maxHeight < 500.dp
@@ -616,5 +618,6 @@ fun UrduQaidaApp(
                 onOpenParentSettings = { showOfflineDialog = true }
             )
         }
+    }
     }
 }

@@ -24,5 +24,18 @@ data class SpeechStatusInfo(
     val hasApiKey: Boolean = false,
     val useGeminiTts: Boolean = false,
     val isSynthesizing: Boolean = false,
+    val isSpeaking: Boolean = false,
+    val activeSpeechText: String? = null,
     val lastErrorUrdu: String? = null
-)
+) {
+    fun matchesText(text: String): Boolean {
+        val active = activeSpeechText?.trim().orEmpty()
+        val candidate = text.trim()
+        if (active.isEmpty() || candidate.isEmpty()) return false
+        return active == candidate || active.startsWith(candidate) || candidate.startsWith(active)
+    }
+
+    fun isLoadingText(text: String): Boolean = isSynthesizing && matchesText(text)
+    fun isSpeakingText(text: String): Boolean = isSpeaking && !isSynthesizing && matchesText(text)
+}
+

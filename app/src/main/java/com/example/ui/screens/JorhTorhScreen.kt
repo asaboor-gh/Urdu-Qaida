@@ -64,6 +64,8 @@ import com.example.data.QaidaRepository
 import com.example.ui.JorhTorhTile
 import com.example.ui.JorhTorhUiState
 import com.example.ui.components.BouncyQaidaCard
+import com.example.ui.components.LocalSpeechStatus
+import com.example.ui.components.QaidaAnimatedSpeakerIcon
 import com.example.ui.components.UrduCenteredGlyph
 import com.example.ui.components.UrduNastaliqText
 import com.example.ui.components.UrduNumberText
@@ -471,11 +473,15 @@ private fun JorhTorhTargetCard(
                             .heightIn(min = 48.dp)
                             .testTag("jorh_hear_word_button")
                     ) {
-                        Icon(
-                            imageVector = Icons.AutoMirrored.Filled.VolumeUp,
-                            contentDescription = stringResource(R.string.hear_word),
+                        val speechStatus = LocalSpeechStatus.current
+                        QaidaAnimatedSpeakerIcon(
+                            isLoading = speechStatus.isLoadingText(state.currentPuzzle.ttsUrdu),
+                            isSpeaking = speechStatus.isSpeakingText(state.currentPuzzle.ttsUrdu),
                             tint = accentColor,
-                            modifier = Modifier.size(18.dp)
+                            ringColor = accentColor,
+                            iconSize = 18.dp,
+                            ringSize = 30.dp,
+                            contentDescription = stringResource(R.string.hear_word)
                         )
                         Spacer(modifier = Modifier.width(6.dp))
                         UrduNastaliqText(

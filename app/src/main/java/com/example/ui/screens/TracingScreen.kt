@@ -89,6 +89,8 @@ import com.example.data.QaidaRepository
 import com.example.data.UrduLetter
 import com.example.ui.TracingShapeMode
 import com.example.ui.TracingStroke
+import com.example.ui.components.LocalSpeechStatus
+import com.example.ui.components.QaidaAnimatedSpeakerIcon
 import com.example.ui.components.UrduCenteredGlyph
 import com.example.ui.components.UrduNastaliqText
 import com.example.ui.components.UrduNumberText
@@ -453,6 +455,7 @@ private fun TracingHeader(
                     )
                 }
                 Spacer(modifier = Modifier.width(4.dp))
+                val speechStatus = LocalSpeechStatus.current
                 IconButton(
                     onClick = { onSpeakLetter(activeLetter) },
                     modifier = Modifier
@@ -461,10 +464,14 @@ private fun TracingHeader(
                         .size(48.dp)
                         .testTag("tracing_speak_button")
                 ) {
-                    Icon(
-                        imageVector = Icons.AutoMirrored.Filled.VolumeUp,
-                        contentDescription = "آواز سنیں",
-                        tint = accentColor
+                    QaidaAnimatedSpeakerIcon(
+                        isLoading = speechStatus.isLoadingText(activeLetter.ttsNameUrdu),
+                        isSpeaking = speechStatus.isSpeakingText(activeLetter.ttsNameUrdu),
+                        tint = accentColor,
+                        ringColor = accentColor,
+                        iconSize = 22.dp,
+                        ringSize = 38.dp,
+                        contentDescription = "آواز سنیں"
                     )
                 }
             }

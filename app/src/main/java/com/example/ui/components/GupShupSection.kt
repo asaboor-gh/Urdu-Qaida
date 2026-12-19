@@ -889,22 +889,26 @@ private fun GupShupBubble(
                             softWrap = false
                         )
                     }
+                    val bubbleSpeechStatus = LocalSpeechStatus.current
                     IconButton(
                         onClick = onSpeak,
                         modifier = Modifier.testTag("speak_bubble_${message.id}")
                     ) {
                         Box(
                             modifier = Modifier
-                                .size(32.dp)
+                                .size(36.dp)
                                 .clip(CircleShape)
                                 .background(textColor.copy(alpha = 0.12f)),
                             contentAlignment = Alignment.Center
                         ) {
-                            Icon(
-                                imageVector = Icons.AutoMirrored.Filled.VolumeUp,
-                                contentDescription = "دوبارہ سنیں",
+                            QaidaAnimatedSpeakerIcon(
+                                isLoading = bubbleSpeechStatus.isLoadingText(message.senderUrdu),
+                                isSpeaking = bubbleSpeechStatus.isSpeakingText(message.senderUrdu),
                                 tint = textColor,
-                                modifier = Modifier.size(18.dp)
+                                ringColor = textColor,
+                                iconSize = 18.dp,
+                                ringSize = 34.dp,
+                                contentDescription = "دوبارہ سنیں"
                             )
                         }
                     }

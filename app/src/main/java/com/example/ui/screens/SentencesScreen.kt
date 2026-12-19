@@ -91,6 +91,8 @@ import com.example.data.SentenceLesson
 import com.example.data.StoryLesson
 import com.example.data.StoryLine
 import com.example.ui.components.BouncyQaidaCard
+import com.example.ui.components.LocalSpeechStatus
+import com.example.ui.components.QaidaAnimatedSpeakerIcon
 import com.example.ui.components.RtlGridRow
 import com.example.ui.components.SectionHeaderPill
 import com.example.ui.components.UrduCenteredGlyph
@@ -882,6 +884,8 @@ private fun StoryReaderContent(
                     }
                 }
 
+                val speechStatus = LocalSpeechStatus.current
+                val isStoryLoading = isPlayingThisStory && speechStatus.isSynthesizing
                 CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
                     Button(
                         onClick = { if (isPlayingThisStory) onStopStory() else onSpeakFullStory() },
@@ -894,11 +898,15 @@ private fun StoryReaderContent(
                             .heightIn(min = 48.dp)
                             .testTag("story_listen_all_button")
                     ) {
-                        Icon(
-                            imageVector = if (isPlayingThisStory) Icons.Filled.Stop else Icons.AutoMirrored.Filled.VolumeUp,
-                            contentDescription = if (isPlayingThisStory) "روکیں" else stringResource(R.string.stories_listen_all),
+                        QaidaAnimatedSpeakerIcon(
+                            isLoading = isStoryLoading,
+                            isSpeaking = isPlayingThisStory && !isStoryLoading && speechStatus.isSpeaking,
                             tint = Color.White,
-                            modifier = Modifier.size(20.dp)
+                            ringColor = Color.White,
+                            iconSize = 20.dp,
+                            ringSize = 32.dp,
+                            imageVector = if (isPlayingThisStory) Icons.Filled.Stop else Icons.AutoMirrored.Filled.VolumeUp,
+                            contentDescription = if (isPlayingThisStory) "روکیں" else stringResource(R.string.stories_listen_all)
                         )
                         Spacer(modifier = Modifier.width(8.dp))
                         UrduNastaliqText(
@@ -947,11 +955,15 @@ private fun StoryReaderContent(
                             modifier = Modifier.weight(1f)
                         )
                         Spacer(modifier = Modifier.width(10.dp))
-                        Icon(
-                            imageVector = Icons.AutoMirrored.Filled.VolumeUp,
-                            contentDescription = "سنیں",
+                        val lineSpeechStatus = LocalSpeechStatus.current
+                        QaidaAnimatedSpeakerIcon(
+                            isLoading = lineSpeechStatus.isLoadingText(line.ttsUrdu),
+                            isSpeaking = lineSpeechStatus.isSpeakingText(line.ttsUrdu) || (isLineActive && !lineSpeechStatus.isSynthesizing),
                             tint = accentColor,
-                            modifier = Modifier.size(if (isLineActive) 24.dp else 20.dp)
+                            ringColor = accentColor,
+                            iconSize = if (isLineActive) 22.dp else 20.dp,
+                            ringSize = 34.dp,
+                            contentDescription = "سنیں"
                         )
                     }
                 }
@@ -1406,11 +1418,15 @@ private fun SentenceCard(
                                 .heightIn(min = 48.dp)
                                 .testTag("sentence_listen_${item.id}")
                         ) {
-                            Icon(
-                                imageVector = Icons.AutoMirrored.Filled.VolumeUp,
-                                contentDescription = stringResource(R.string.sentences_listen),
+                            val sentenceSpeechStatus = LocalSpeechStatus.current
+                            QaidaAnimatedSpeakerIcon(
+                                isLoading = sentenceSpeechStatus.isLoadingText(item.ttsUrdu),
+                                isSpeaking = sentenceSpeechStatus.isSpeakingText(item.ttsUrdu),
                                 tint = accentColor,
-                                modifier = Modifier.size(18.dp)
+                                ringColor = accentColor,
+                                iconSize = 18.dp,
+                                ringSize = 30.dp,
+                                contentDescription = stringResource(R.string.sentences_listen)
                             )
                             Spacer(modifier = Modifier.width(6.dp))
                             UrduNastaliqText(

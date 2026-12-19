@@ -38,6 +38,8 @@ data class UrduAiState(
     val isReady: Boolean = false,
     val hasUrduVoice: Boolean = false,
     val isSpeaking: Boolean = false,
+    val isSynthesizing: Boolean = false,
+    val activeSpeechText: String? = null,
     val isThinking: Boolean = false,
     val hasApiKey: Boolean = false,
     val useGeminiTts: Boolean = false,
@@ -102,6 +104,8 @@ class LocalUrduAiEngine(
                         isReady = playerState.isReady,
                         hasUrduVoice = playerState.hasUrduVoice,
                         isSpeaking = playerState.isSpeaking,
+                        isSynthesizing = playerState.isSynthesizing,
+                        activeSpeechText = playerState.activeSpeechText,
                         speed = playerState.speed,
                         lastNoticeUrdu = ttsNotice
                     )

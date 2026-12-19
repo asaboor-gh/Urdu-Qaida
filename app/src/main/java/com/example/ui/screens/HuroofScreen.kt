@@ -88,6 +88,8 @@ import com.example.data.QaidaWord
 import com.example.data.UrduLetter
 import com.example.ui.TracingShapeMode
 import com.example.ui.components.BouncyQaidaCard
+import com.example.ui.components.LocalSpeechStatus
+import com.example.ui.components.QaidaAnimatedSpeakerIcon
 import com.example.ui.components.SectionHeaderPill
 import com.example.ui.components.UrduCenteredGlyph
 import com.example.ui.components.UrduNastaliqText
@@ -823,6 +825,7 @@ private fun ActiveLetterDetailStage(
                     }
                 }
 
+                val speechStatus = LocalSpeechStatus.current
                 // RTL Sound & Trace Action Buttons
                 CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
                     Row(
@@ -838,11 +841,14 @@ private fun ActiveLetterDetailStage(
                                 .heightIn(min = 48.dp)
                                 .testTag("hear_letter_button")
                         ) {
-                            Icon(
-                                imageVector = Icons.AutoMirrored.Filled.VolumeUp,
-                                contentDescription = stringResource(R.string.huroof_listen_letter),
+                            QaidaAnimatedSpeakerIcon(
+                                isLoading = speechStatus.isLoadingText(activeLetter.ttsNameUrdu),
+                                isSpeaking = speechStatus.isSpeakingText(activeLetter.ttsNameUrdu),
                                 tint = Color.White,
-                                modifier = Modifier.size(18.dp)
+                                ringColor = Color.White,
+                                iconSize = 18.dp,
+                                ringSize = 30.dp,
+                                contentDescription = stringResource(R.string.huroof_listen_letter)
                             )
                             Spacer(modifier = Modifier.width(6.dp))
                             UrduNastaliqText(
@@ -864,11 +870,15 @@ private fun ActiveLetterDetailStage(
                                 .heightIn(min = 48.dp)
                                 .testTag("hear_phonic_button")
                         ) {
-                            Icon(
-                                imageVector = Icons.Filled.RecordVoiceOver,
-                                contentDescription = stringResource(R.string.huroof_listen_phonic),
+                            QaidaAnimatedSpeakerIcon(
+                                isLoading = speechStatus.isLoadingText(activeLetter.ttsPhonicUrdu),
+                                isSpeaking = speechStatus.isSpeakingText(activeLetter.ttsPhonicUrdu),
                                 tint = letterColor,
-                                modifier = Modifier.size(18.dp)
+                                ringColor = letterColor,
+                                iconSize = 18.dp,
+                                ringSize = 30.dp,
+                                imageVector = Icons.Filled.RecordVoiceOver,
+                                contentDescription = stringResource(R.string.huroof_listen_phonic)
                             )
                             Spacer(modifier = Modifier.width(6.dp))
                             UrduNastaliqText(

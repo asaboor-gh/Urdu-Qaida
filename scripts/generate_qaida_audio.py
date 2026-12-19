@@ -189,6 +189,105 @@ def synthesize_pcm(
     raise RuntimeError("Exceeded retry limit")
 
 
+def clean_tts_pcm(pcm: bytes, sample_rate: int) -> tuple[bytes, bool]:
+    """
+    Remove neural TTS end-of-sequence FM-radio static bursts (full-scale clipping /
+    broadband noise at the very end of a clip) and apply gentle anti-click edge fades.
+    Returns (cleaned_pcm_bytes, trimmed_static_burst).
+    """
+    import array
+    import math
+
+    even_len = len(pcm) & ~1
+    if even_len < 4:
+        return pcm[:even_len], False
+
+    samples = array.array("h")
+    samples.frombytes(pcm[:even_len])
+    if sys.byteorder != "little":
+        samples.byteswap()
+
+    n = len(samples)
+    trimmed_burst = False
+
+    # Inspect the last 0.65s in 15ms frames for trailing EOS clipping/static bursts.
+    frame_len = max(1, int(sample_rate * 0.015))
+    tail_samples = min(int(sample_rate * 0.65), int(n * 0.40))
+    if tail_samples >= frame_len * 3 and n >= int(sample_rate * 0.25):
+        start_idx = n - tail_samples
+        frames = []
+        for pos in range(start_idx, n, frame_len):
+            end = min(n, pos + frame_len)
+            seg = samples[pos:end]
+            seg_len = len(seg)
+            if seg_len < 8:
+                continue
+            sq_sum = 0
+            clipped = 0
+            crossings = 0
+            prev = seg[0]
+            for s in seg:
+                sq_sum += s * s
+                if s >= 30000 or s <= -30000:
+                    clipped += 1
+                if (prev >= 0) != (s >= 0):
+                    crossings += 1
+                prev = s
+            rms = math.sqrt(sq_sum / seg_len)
+            zcr = crossings / max(1, seg_len - 1)
+            is_glitch = (clipped >= 3) or (rms >= 10500.0 and zcr >= 0.20)
+            frames.append((pos, rms, is_glitch))
+
+        # Walk backwards from EOF: a trailing static burst can contain brief 15-45ms
+        # amplitude dips, so only stop once we see >= 60ms (4 frames) of clean speech.
+        glitch_start_fi = None
+        clean_speech_run = 0
+        for fi in range(len(frames) - 1, -1, -1):
+            _, rms, is_glitch = frames[fi]
+            if is_glitch:
+                glitch_start_fi = fi
+                clean_speech_run = 0
+            elif rms >= 1500.0:
+                clean_speech_run += 1
+                if clean_speech_run >= 4:
+                    break
+            else:
+                clean_speech_run = 0
+
+        if glitch_start_fi is not None:
+            # Step back to the quiet valley immediately before the static burst (up to ~150ms)
+            cut_fi = glitch_start_fi
+            best_rms = frames[cut_fi][1]
+            for back in range(1, min(11, glitch_start_fi + 1)):
+                cand_rms = frames[glitch_start_fi - back][1]
+                if cand_rms < best_rms:
+                    best_rms = cand_rms
+                    cut_fi = glitch_start_fi - back
+                if cand_rms < 450.0:
+                    break
+            cut_sample = frames[cut_fi][0]
+            if cut_sample >= int(sample_rate * 0.15):
+                del samples[cut_sample:]
+                n = len(samples)
+                trimmed_burst = True
+
+    # Apply 5ms cosine fade-in and 15ms cosine fade-out to prevent edge pops/clicks.
+    fade_in = min(int(sample_rate * 0.005), n // 4)
+    for i in range(fade_in):
+        gain = 0.5 * (1.0 - math.cos(math.pi * i / fade_in))
+        samples[i] = int(round(samples[i] * gain))
+
+    fade_out = min(int(sample_rate * 0.015), n // 4)
+    for i in range(fade_out):
+        gain = 0.5 * (1.0 - math.cos(math.pi * i / fade_out))
+        idx = n - 1 - i
+        samples[idx] = int(round(samples[idx] * gain))
+
+    if sys.byteorder != "little":
+        samples.byteswap()
+    return samples.tobytes(), trimmed_burst
+
+
 def write_wav_file(path: Path, pcm: bytes, sample_rate: int) -> None:
     import wave
 
@@ -383,11 +482,13 @@ def main() -> int:
         print(f"{label} ... ", end="", flush=True)
         try:
             pcm, sample_rate = synthesize_pcm(api_key, args.model, args.voice, entry["vocalized"])
+            pcm, trimmed_burst = clean_tts_pcm(pcm, sample_rate)
             encode_audio(pcm, sample_rate, out_path, args.format)
             size = out_path.stat().st_size
             total_bytes += size
             generated += 1
-            print(f"OK ({size / 1024:.1f} KB)")
+            note = " [trimmed static tail]" if trimmed_burst else ""
+            print(f"OK ({size / 1024:.1f} KB){note}")
         except QuotaExhaustedError as err:
             print(f"STOPPED (Quota exhausted: {err})")
             failed.append((entry["hash"], entry["vocalized"], str(err)))

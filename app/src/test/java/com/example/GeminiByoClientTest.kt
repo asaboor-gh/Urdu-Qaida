@@ -265,4 +265,63 @@ class GeminiByoClientTest {
         assertEquals("application/json", body.getJSONObject("generationConfig").getString("responseMimeType"))
         assertEquals(GeminiByoClient.SAFETY_CATEGORIES.size, body.getJSONArray("safetySettings").length())
     }
+
+    @Test
+    fun `tts request body sends verbatim vocalized Urdu without English instruction prefix`() {
+        val body = GeminiByoClient.buildTtsRequestBody("پانی صاف پینا چاہیے۔")
+        val text = body.getJSONArray("contents")
+            .getJSONObject(0)
+            .getJSONArray("parts")
+            .getJSONObject(0)
+            .getString("text")
+        assertFalse(text.contains("Read", ignoreCase = true))
+        assertEquals("پانی صاف پینا چاہیے۔", text)
+    }
+
+    @Test
+    fun `cleanTtsPcm trims trailing clipped static burst and preserves clean speech`() {
+        val sr = 24000
+        // 1.0s clean sine wave (~400 Hz, peak 8000) + 0.05s quiet gap + 0.18s full-scale static burst
+        val cleanSamples = sr
+        val quietSamples = (sr * 0.05).toInt()
+        val burstSamples = (sr * 0.18).toInt()
+        val total = cleanSamples + quietSamples + burstSamples
+        val pcm = ByteArray(total * 2)
+
+        fun writeSample(idx: Int, value: Int) {
+            val v = value.coerceIn(-32768, 32767)
+            pcm[idx * 2] = (v and 0xFF).toByte()
+            pcm[idx * 2 + 1] = ((v ushr 8) and 0xFF).toByte()
+        }
+
+        for (i in 0 until cleanSamples) {
+            val s = (kotlin.math.sin(2.0 * Math.PI * 400.0 * i / sr) * 8000.0).toInt()
+            writeSample(i, s)
+        }
+        for (i in cleanSamples until cleanSamples + quietSamples) {
+            writeSample(i, 50)
+        }
+        for (i in cleanSamples + quietSamples until total) {
+            // Alternating rail-to-rail clipping burst like neural TTS EOS noise
+            val s = if ((i / 2) % 2 == 0) 32767 else -32768
+            writeSample(i, s)
+        }
+
+        val cleaned = GeminiByoClient.cleanTtsPcm(pcm, sr)
+        val cleanedSamples = cleaned.size / 2
+        // Should trim the trailing burst right around the quiet valley (~1.00s..1.05s)
+        assertTrue("Expected burst trimmed, got $cleanedSamples samples", cleanedSamples <= cleanSamples + quietSamples)
+        assertTrue("Expected clean speech preserved, got $cleanedSamples samples", cleanedSamples >= (cleanSamples * 0.95).toInt())
+
+        // Verify zero rail-clipped samples remain
+        var remainingClipped = 0
+        for (i in 0 until cleanedSamples) {
+            val lo = cleaned[i * 2].toInt() and 0xFF
+            val hi = cleaned[i * 2 + 1].toInt()
+            val sample = (hi shl 8) or lo
+            if (sample >= 30000 || sample <= -30000) remainingClipped++
+        }
+        assertEquals(0, remainingClipped)
+    }
 }
+

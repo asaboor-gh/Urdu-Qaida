@@ -414,8 +414,9 @@ class GeminiByoClient {
         val body = buildTtsRequestBody(cleanText)
         val primaryModel = activeTtsModels().first()
         when (val res = executePostCancellable(primaryModel, cleanKey, body, connectTimeoutMs = 6_000, readTimeoutMs = 16_000)) {
-            is HttpResult.Ok -> parseTtsAudio(res.body)?.takeIf { it.pcmBytes.isNotEmpty() }?.also {
+            is HttpResult.Ok -> parseTtsAudio(res.body)?.takeIf { it.pcmBytes.isNotEmpty() }?.let { raw ->
                 preferredTtsModel = primaryModel
+                raw.copy(pcmBytes = cleanTtsPcm(raw.pcmBytes, raw.sampleRateHz))
             }
             is HttpResult.Err -> null
         }
@@ -510,7 +511,8 @@ class GeminiByoClient {
                         val audio = parseTtsAudio(res.body)
                         if (audio != null && audio.pcmBytes.isNotEmpty()) {
                             preferredTtsModel = model
-                            return@withContext GeminiTtsResult.Success(audio)
+                            val cleaned = audio.copy(pcmBytes = cleanTtsPcm(audio.pcmBytes, audio.sampleRateHz))
+                            return@withContext GeminiTtsResult.Success(cleaned)
                         }
                         Log.w("GeminiByoClient", "TTS model $model returned empty/unparseable audio (attempt=${attempt + 1})")
                     }
@@ -728,6 +730,8 @@ class GeminiByoClient {
             val fullPcm = ByteArrayOutputStream()
             var detectedRate = 24000
             var pendingOddByte: Byte? = null
+            var tailHoldback = ByteArray(0)
+            var appliedFadeIn = false
             val dataBuffer = StringBuilder()
 
             suspend fun flushEvent() {
@@ -753,7 +757,25 @@ class GeminiByoClient {
                 if (emitSize > 0) {
                     val aligned = if (emitSize == combined.size) combined else combined.copyOf(emitSize)
                     fullPcm.write(aligned)
-                    onChunk(aligned, detectedRate)
+
+                    // Hold back a 280ms rolling tail window while streaming so any EOS static burst
+                    // at the very end of the clip is stripped before reaching AudioTrack.
+                    val holdbackBytes = ((detectedRate * 0.28).toInt() * 2) and 1.inv()
+                    val merged = ByteArray(tailHoldback.size + aligned.size)
+                    System.arraycopy(tailHoldback, 0, merged, 0, tailHoldback.size)
+                    System.arraycopy(aligned, 0, merged, tailHoldback.size, aligned.size)
+                    if (merged.size > holdbackBytes) {
+                        val readyLen = (merged.size - holdbackBytes) and 1.inv()
+                        val ready = merged.copyOfRange(0, readyLen)
+                        tailHoldback = merged.copyOfRange(readyLen, merged.size)
+                        if (!appliedFadeIn) {
+                            applyEdgeFadesInPlace(ready, detectedRate, applyFadeIn = true, applyFadeOut = false)
+                            appliedFadeIn = true
+                        }
+                        onChunk(ready, detectedRate)
+                    } else {
+                        tailHoldback = merged
+                    }
                 }
             }
 
@@ -776,7 +798,20 @@ class GeminiByoClient {
                 flushEvent()
             }
 
-            val bytes = fullPcm.toByteArray()
+            if (tailHoldback.size >= 2) {
+                val cleanTail = cleanTtsPcm(
+                    pcmBytes = tailHoldback,
+                    sampleRateHz = detectedRate,
+                    applyFadeIn = !appliedFadeIn,
+                    applyFadeOut = true,
+                    maxTrimFraction = 0.85
+                )
+                if (cleanTail.size >= 2) {
+                    onChunk(cleanTail, detectedRate)
+                }
+            }
+
+            val bytes = cleanTtsPcm(fullPcm.toByteArray(), detectedRate)
             if (bytes.size >= 2) {
                 GeminiTtsResult.Success(GeminiAudioResult(pcmBytes = bytes, sampleRateHz = detectedRate))
             } else {
@@ -1331,6 +1366,135 @@ class GeminiByoClient {
                             )
                         )
                 )
+        }
+
+        /**
+         * Strips neural TTS end-of-sequence static/clipping bursts (rail-to-rail noise at the
+         * very end of a clip) and applies gentle cosine fade-in/fade-out ramps to avoid clicks.
+         */
+        internal fun cleanTtsPcm(
+            pcmBytes: ByteArray,
+            sampleRateHz: Int,
+            applyFadeIn: Boolean = true,
+            applyFadeOut: Boolean = true,
+            maxTrimFraction: Double = 0.40
+        ): ByteArray {
+            val evenLen = pcmBytes.size and 1.inv()
+            if (evenLen < 4) return pcmBytes.copyOf(evenLen)
+
+            var sampleCount = evenLen / 2
+            val frameLen = (sampleRateHz * 0.015).toInt().coerceAtLeast(1)
+            val tailSamples = minOf((sampleRateHz * 0.65).toInt(), (sampleCount * maxTrimFraction).toInt())
+
+            if (tailSamples >= frameLen * 3 && sampleCount >= (sampleRateHz * 0.12).toInt()) {
+                val startSample = (sampleCount - tailSamples).coerceAtLeast(0)
+                val frameCount = (sampleCount - startSample + frameLen - 1) / frameLen
+                val framePos = IntArray(frameCount)
+                val frameRms = DoubleArray(frameCount)
+                val frameGlitch = BooleanArray(frameCount)
+                var validFrames = 0
+
+                var pos = startSample
+                while (pos < sampleCount && validFrames < frameCount) {
+                    val end = minOf(sampleCount, pos + frameLen)
+                    val len = end - pos
+                    if (len < 8) break
+                    var sqSum = 0.0
+                    var clipped = 0
+                    var crossings = 0
+                    var prev = readPcm16Le(pcmBytes, pos)
+                    for (i in pos until end) {
+                        val s = readPcm16Le(pcmBytes, i)
+                        sqSum += s.toDouble() * s.toDouble()
+                        if (s >= 30000 || s <= -30000) clipped++
+                        if ((prev >= 0) != (s >= 0)) crossings++
+                        prev = s
+                    }
+                    val rms = kotlin.math.sqrt(sqSum / len)
+                    val zcr = crossings.toDouble() / (len - 1).coerceAtLeast(1)
+                    framePos[validFrames] = pos
+                    frameRms[validFrames] = rms
+                    frameGlitch[validFrames] = (clipped >= 3) || (rms >= 10500.0 && zcr >= 0.20)
+                    validFrames++
+                    pos = end
+                }
+
+                var glitchStartFi = -1
+                var cleanSpeechRun = 0
+                for (fi in validFrames - 1 downTo 0) {
+                    if (frameGlitch[fi]) {
+                        glitchStartFi = fi
+                        cleanSpeechRun = 0
+                    } else if (frameRms[fi] >= 1500.0) {
+                        cleanSpeechRun++
+                        if (cleanSpeechRun >= 4) break
+                    } else {
+                        cleanSpeechRun = 0
+                    }
+                }
+
+                if (glitchStartFi >= 0) {
+                    var cutFi = glitchStartFi
+                    var bestRms = frameRms[cutFi]
+                    val maxBack = minOf(10, glitchStartFi)
+                    for (back in 1..maxBack) {
+                        val candRms = frameRms[glitchStartFi - back]
+                        if (candRms < bestRms) {
+                            bestRms = candRms
+                            cutFi = glitchStartFi - back
+                        }
+                        if (candRms < 450.0) break
+                    }
+                    val cutSample = framePos[cutFi]
+                    if (cutSample >= (sampleRateHz * 0.04).toInt()) {
+                        sampleCount = cutSample
+                    }
+                }
+            }
+
+            val out = pcmBytes.copyOf(sampleCount * 2)
+            applyEdgeFadesInPlace(out, sampleRateHz, applyFadeIn = applyFadeIn, applyFadeOut = applyFadeOut)
+            return out
+        }
+
+        private fun applyEdgeFadesInPlace(
+            pcmBytes: ByteArray,
+            sampleRateHz: Int,
+            applyFadeIn: Boolean,
+            applyFadeOut: Boolean
+        ) {
+            val n = pcmBytes.size / 2
+            if (n < 8) return
+            if (applyFadeIn) {
+                val fadeIn = minOf((sampleRateHz * 0.005).toInt(), n / 4)
+                for (i in 0 until fadeIn) {
+                    val gain = 0.5 * (1.0 - kotlin.math.cos(Math.PI * i / fadeIn))
+                    val scaled = (readPcm16Le(pcmBytes, i) * gain).toInt().coerceIn(-32768, 32767)
+                    writePcm16Le(pcmBytes, i, scaled)
+                }
+            }
+            if (applyFadeOut) {
+                val fadeOut = minOf((sampleRateHz * 0.015).toInt(), n / 4)
+                for (i in 0 until fadeOut) {
+                    val gain = 0.5 * (1.0 - kotlin.math.cos(Math.PI * i / fadeOut))
+                    val idx = n - 1 - i
+                    val scaled = (readPcm16Le(pcmBytes, idx) * gain).toInt().coerceIn(-32768, 32767)
+                    writePcm16Le(pcmBytes, idx, scaled)
+                }
+            }
+        }
+
+        private fun readPcm16Le(bytes: ByteArray, sampleIndex: Int): Int {
+            val o = sampleIndex * 2
+            val lo = bytes[o].toInt() and 0xFF
+            val hi = bytes[o + 1].toInt()
+            return (hi shl 8) or lo
+        }
+
+        private fun writePcm16Le(bytes: ByteArray, sampleIndex: Int, value: Int) {
+            val o = sampleIndex * 2
+            bytes[o] = (value and 0xFF).toByte()
+            bytes[o + 1] = ((value ushr 8) and 0xFF).toByte()
         }
 
         private fun extractJsonObject(raw: String): JSONObject? {

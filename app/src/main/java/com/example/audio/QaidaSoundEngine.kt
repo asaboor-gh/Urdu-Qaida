@@ -84,10 +84,15 @@ class QaidaSoundEngine(
     private fun buildStatusInfo(playerState: SpeechPlayerState): SpeechStatusInfo {
         val hasKey = !apiKeyProvider().isNullOrBlank()
         val useGeminiTts = hasKey && useGeminiTtsProvider()
+        val bundledCount = speechPlayer.bundledClipCount
         return when {
             hasKey && useGeminiTts -> SpeechStatusInfo(
                 status = SpeechEngineStatus.GEMINI_BYO_ACTIVE,
-                detailUrdu = "صرف Gemini اُردو آواز فعال ہے (Device TTS بند)۔ سنے ہوئے الفاظ اور کہانیاں فون پر محفوظ ہو کر دوبارہ بغیر ٹوکن چلتی ہیں۔",
+                detailUrdu = if (bundledCount > 0) {
+                    "اسباق کے لیے فوری محفوظ آواز فعال ہے۔ لائیو گپ شپ کے لیے صرف Gemini آواز استعمال ہو رہی ہے۔"
+                } else {
+                    "صرف Gemini اُردو آواز فعال ہے (Device TTS بند)۔ سنے ہوئے الفاظ اور کہانیاں فون پر محفوظ ہو کر دوبارہ بغیر ٹوکن چلتی ہیں۔"
+                },
                 hasUrduVoice = playerState.hasUrduVoice,
                 speed = currentSpeed,
                 hasApiKey = true,
@@ -95,11 +100,16 @@ class QaidaSoundEngine(
                 isSynthesizing = playerState.isSynthesizing,
                 isSpeaking = playerState.isSpeaking,
                 activeSpeechText = playerState.activeSpeechText,
+                bundledClipCount = bundledCount,
                 lastErrorUrdu = playerState.lastErrorUrdu
             )
             hasKey -> SpeechStatusInfo(
                 status = SpeechEngineStatus.DEVICE_URDU_LOCAL,
-                detailUrdu = "صرف فون کی تیز مقامی آواز (Device TTS) فعال ہے — کوئی Gemini آواز ٹوکن استعمال نہیں ہوتا۔",
+                detailUrdu = if (bundledCount > 0) {
+                    "اسباق کے لیے فوری محفوظ آواز فعال ہے، اور لائیو گپ شپ کے لیے صرف Device TTS (0 ٹوکن)۔"
+                } else {
+                    "صرف فون کی تیز مقامی آواز (Device TTS) فعال ہے — کوئی Gemini آواز ٹوکن استعمال نہیں ہوتا۔"
+                },
                 hasUrduVoice = playerState.hasUrduVoice,
                 speed = currentSpeed,
                 hasApiKey = true,
@@ -107,11 +117,16 @@ class QaidaSoundEngine(
                 isSynthesizing = false,
                 isSpeaking = playerState.isSpeaking,
                 activeSpeechText = playerState.activeSpeechText,
+                bundledClipCount = bundledCount,
                 lastErrorUrdu = null
             )
             playerState.initFailed -> SpeechStatusInfo(
                 status = SpeechEngineStatus.DEVICE_PHONETIC_FALLBACK,
-                detailUrdu = "فون پر اُردو آواز دستیاب نہیں، لیکن تمام اسباق آف لائن چلتے ہیں۔",
+                detailUrdu = if (bundledCount > 0) {
+                    "اسباق کے لیے فوری محفوظ اُردو آواز دستیاب ہے۔"
+                } else {
+                    "فون پر اُردو آواز دستیاب نہیں، لیکن تمام اسباق آف لائن چلتے ہیں۔"
+                },
                 hasUrduVoice = false,
                 speed = currentSpeed,
                 hasApiKey = false,
@@ -119,6 +134,7 @@ class QaidaSoundEngine(
                 isSynthesizing = false,
                 isSpeaking = false,
                 activeSpeechText = null,
+                bundledClipCount = bundledCount,
                 lastErrorUrdu = null
             )
             !playerState.isReady -> SpeechStatusInfo(
@@ -131,11 +147,16 @@ class QaidaSoundEngine(
                 isSynthesizing = false,
                 isSpeaking = false,
                 activeSpeechText = null,
+                bundledClipCount = bundledCount,
                 lastErrorUrdu = null
             )
             playerState.hasUrduVoice -> SpeechStatusInfo(
                 status = SpeechEngineStatus.DEVICE_URDU_LOCAL,
-                detailUrdu = "فون کی مقامی اُردو آواز فعال ہے — انٹرنیٹ کے بغیر تیز اور بچوں کے لیے محفوظ۔",
+                detailUrdu = if (bundledCount > 0) {
+                    "اسباق کے لیے فوری محفوظ آواز اور لائیو مشق کے لیے فون کی مقامی اُردو آواز فعال ہے۔"
+                } else {
+                    "فون کی مقامی اُردو آواز فعال ہے — انٹرنیٹ کے بغیر تیز اور بچوں کے لیے محفوظ۔"
+                },
                 hasUrduVoice = true,
                 speed = currentSpeed,
                 hasApiKey = false,
@@ -143,11 +164,16 @@ class QaidaSoundEngine(
                 isSynthesizing = false,
                 isSpeaking = playerState.isSpeaking,
                 activeSpeechText = playerState.activeSpeechText,
+                bundledClipCount = bundledCount,
                 lastErrorUrdu = null
             )
             else -> SpeechStatusInfo(
                 status = SpeechEngineStatus.DEVICE_PHONETIC_FALLBACK,
-                detailUrdu = "اس فون میں اُردو وائس پیک انسٹال نہیں، اس لیے سادہ صوتی تلفظ استعمال ہو رہا ہے۔",
+                detailUrdu = if (bundledCount > 0) {
+                    "اسباق کے لیے فوری محفوظ اُردو آواز فعال ہے — انٹرنیٹ کے بغیر۔"
+                } else {
+                    "اس فون میں اُردو وائس پیک انسٹال نہیں، اس لیے سادہ صوتی تلفظ استعمال ہو رہا ہے۔"
+                },
                 hasUrduVoice = false,
                 speed = currentSpeed,
                 hasApiKey = false,
@@ -155,6 +181,7 @@ class QaidaSoundEngine(
                 isSynthesizing = false,
                 isSpeaking = playerState.isSpeaking,
                 activeSpeechText = playerState.activeSpeechText,
+                bundledClipCount = bundledCount,
                 lastErrorUrdu = null
             )
         }
@@ -222,14 +249,16 @@ class QaidaSoundEngine(
         if (!soundEnabled) return
         playSuccessFanfare()
         val usingGemini = !apiKeyProvider().isNullOrBlank() && useGeminiTtsProvider()
-        val urdu = if (usingGemini) {
+        val hasBundledShabash = speechPlayer.isBundled("شاباش!")
+        val preferExactShabash = usingGemini || hasBundledShabash
+        val urdu = if (preferExactShabash) {
             "شاباش!"
         } else if (extraUrdu.isNotBlank()) {
             "شاباش! $extraUrdu"
         } else {
             "شاباش!"
         }
-        val phonetic = if (usingGemini) {
+        val phonetic = if (preferExactShabash) {
             "Shabash!"
         } else if (extraPhonetic.isNotBlank()) {
             "Shabash! $extraPhonetic"

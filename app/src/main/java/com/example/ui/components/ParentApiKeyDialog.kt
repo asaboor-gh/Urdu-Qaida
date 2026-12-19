@@ -225,6 +225,12 @@ fun ParentApiKeyDialog(
                                 )
                                 Text(
                                     text = when {
+                                        speechStatus.bundledClipCount > 0 && apiKeyConfig.hasKey && apiKeyConfig.useGeminiTts ->
+                                            "${speechStatus.bundledClipCount} bundled offline clips play instantly for lessons (0 tokens). Live chat replies use Gemini Voice."
+                                        speechStatus.bundledClipCount > 0 && apiKeyConfig.hasKey ->
+                                            "${speechStatus.bundledClipCount} bundled offline clips play instantly for lessons (0 tokens). Live chat replies use Device TTS."
+                                        speechStatus.bundledClipCount > 0 ->
+                                            "${speechStatus.bundledClipCount} bundled offline clips play instantly for lessons (0 tokens). Unbundled phrases use Device TTS."
                                         apiKeyConfig.hasKey && apiKeyConfig.useGeminiTts ->
                                             "Uses ONLY Gemini Urdu voice (never mixes with device TTS). Repeated words play from cache with 0 tokens."
                                         apiKeyConfig.hasKey ->
@@ -246,7 +252,11 @@ fun ParentApiKeyDialog(
                         verticalArrangement = Arrangement.spacedBy(6.dp)
                     ) {
                         Text(
-                            text = "Voice Engine (Choose One)",
+                            text = if (speechStatus.bundledClipCount > 0) {
+                                "Live Chat / Unbundled Voice (Choose One)"
+                            } else {
+                                "Voice Engine (Choose One)"
+                            },
                             style = MaterialTheme.typography.labelLarge,
                             fontWeight = FontWeight.Bold,
                             color = MaterialTheme.colorScheme.primary

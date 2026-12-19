@@ -83,6 +83,7 @@ class UnifiedSpeechPlayer(
     private var currentSpeed: SpeechSpeed = SpeechSpeed.NORMAL
 
     private val cache = GeminiTtsCache(appContext)
+    private val bundledAudio = BundledQaidaAudioPlayer(appContext)
 
     private val _state = MutableStateFlow(SpeechPlayerState())
     val state: StateFlow<SpeechPlayerState> = _state.asStateFlow()
@@ -104,10 +105,14 @@ class UnifiedSpeechPlayer(
         _state.update { it.copy(lastErrorUrdu = null) }
     }
 
+    val bundledClipCount: Int get() = bundledAudio.bundledCount
+
+    fun isBundled(urduText: String): Boolean = bundledAudio.has(urduText)
+
     fun isCached(urduText: String): Boolean {
         val clean = urduText.trim()
         if (clean.isBlank()) return false
-        return cache.has(cache.normalizeKey(clean))
+        return bundledAudio.has(clean) || cache.has(cache.normalizeKey(clean))
     }
 
     override fun onInit(status: Int) {
@@ -199,6 +204,7 @@ class UnifiedSpeechPlayer(
         prefetchJob = null
         speechJob?.cancel()
         speechJob = null
+        bundledAudio.stop()
         stopActivePcmTrack()
         utteranceWaiters.clear()
         runCatching { tts?.stop() }
@@ -236,6 +242,28 @@ class UnifiedSpeechPlayer(
                     delay(initialDelayMs)
                 }
                 if (!isActive || speechGeneration.get() != myGen) return@launch
+
+                if (bundledAudio.has(clean)) {
+                    _state.update {
+                        it.copy(
+                            isSpeaking = true,
+                            isSynthesizing = false,
+                            activeSpeechText = clean,
+                            lastErrorUrdu = null
+                        )
+                    }
+                    val playedBundled = bundledAudio.play(
+                        urduText = clean,
+                        speedRate = currentSpeed.rate,
+                        isStillCurrent = { speechGeneration.get() == myGen }
+                    )
+                    if (!isActive || speechGeneration.get() != myGen) return@launch
+                    if (playedBundled) {
+                        _state.update { it.copy(isSpeaking = false, isSynthesizing = false, activeSpeechText = null) }
+                        onFinished?.invoke()
+                        return@launch
+                    }
+                }
 
                 if (useGeminiOnly) {
                     playGeminiClipStrict(
@@ -284,29 +312,52 @@ class UnifiedSpeechPlayer(
                     if (text.isBlank()) return@forEachIndexed
 
                     onSegmentStarted(index)
-                    if (useGeminiOnly) {
-                        val nextSegment = urduSegments.drop(index + 1).firstOrNull { it.isNotBlank() }?.trim()
-                        val played = playGeminiClipStrict(
+                    val nextSegment = urduSegments.drop(index + 1).firstOrNull { it.isNotBlank() }?.trim()
+                    var playedBundled = false
+                    if (bundledAudio.has(text)) {
+                        _state.update {
+                            it.copy(
+                                isSpeaking = true,
+                                isSynthesizing = false,
+                                activeSpeechText = text,
+                                lastErrorUrdu = null
+                            )
+                        }
+                        if (useGeminiOnly && !nextSegment.isNullOrBlank()) {
+                            scheduleNextLinePrefetch(nextSegment, myGen)
+                        }
+                        playedBundled = bundledAudio.play(
                             urduText = text,
-                            expectedGen = myGen,
-                            onPlaybackStarted = {
-                                if (!nextSegment.isNullOrBlank()) {
-                                    scheduleNextLinePrefetch(nextSegment, myGen)
-                                }
-                            }
+                            speedRate = currentSpeed.rate,
+                            isStillCurrent = { speechGeneration.get() == myGen }
                         )
                         if (!isActive || speechGeneration.get() != myGen) return@launch
-                        if (!played) {
-                            // Stop story cleanly on Gemini error instead of switching to device TTS.
-                            return@launch
+                    }
+
+                    if (!playedBundled) {
+                        if (useGeminiOnly) {
+                            val played = playGeminiClipStrict(
+                                urduText = text,
+                                expectedGen = myGen,
+                                onPlaybackStarted = {
+                                    if (!nextSegment.isNullOrBlank()) {
+                                        scheduleNextLinePrefetch(nextSegment, myGen)
+                                    }
+                                }
+                            )
+                            if (!isActive || speechGeneration.get() != myGen) return@launch
+                            if (!played) {
+                                // Stop story cleanly on Gemini error instead of switching to device TTS.
+                                return@launch
+                            }
+                        } else {
+                            _state.update { it.copy(isSynthesizing = false, activeSpeechText = text, lastErrorUrdu = null) }
+                            val fallbackText = formatForLocalTts(
+                                urduText = text,
+                                phoneticFallback = romanFallbacks.getOrNull(index).orEmpty()
+                            )
+                            speakLocalAndAwait(fallbackText, myGen)
                         }
-                    } else {
-                        _state.update { it.copy(isSynthesizing = false, activeSpeechText = text, lastErrorUrdu = null) }
-                        val fallbackText = formatForLocalTts(
-                            urduText = text,
-                            phoneticFallback = romanFallbacks.getOrNull(index).orEmpty()
-                        )
-                        speakLocalAndAwait(fallbackText, myGen)
                     }
 
                     if (index < urduSegments.lastIndex) {
@@ -327,6 +378,7 @@ class UnifiedSpeechPlayer(
 
     private fun scheduleNextLinePrefetch(nextText: String, expectedGen: Long) {
         val key = apiKeyProvider()?.takeIf { it.isNotBlank() } ?: return
+        if (bundledAudio.has(nextText)) return
         val cacheKey = cache.normalizeKey(nextText)
         if (cache.has(cacheKey)) return
         prefetchJob?.cancel()
@@ -348,6 +400,7 @@ class UnifiedSpeechPlayer(
         prefetchJob = null
         speechJob?.cancel()
         speechJob = null
+        bundledAudio.stop()
         stopActivePcmTrack()
         utteranceWaiters.clear()
         runCatching { tts?.stop() }
@@ -360,6 +413,25 @@ class UnifiedSpeechPlayer(
         expectedGen: Long,
         onPlaybackStarted: (() -> Unit)? = null
     ): Boolean {
+        if (bundledAudio.has(urduText)) {
+            _state.update {
+                it.copy(
+                    isSpeaking = true,
+                    isSynthesizing = false,
+                    activeSpeechText = urduText,
+                    lastErrorUrdu = null
+                )
+            }
+            onPlaybackStarted?.invoke()
+            val playedBundled = bundledAudio.play(
+                urduText = urduText,
+                speedRate = currentSpeed.rate,
+                isStillCurrent = { speechGeneration.get() == expectedGen }
+            )
+            if (playedBundled) return true
+            if (speechGeneration.get() != expectedGen) return false
+        }
+
         val key = apiKeyProvider()?.takeIf { it.isNotBlank() } ?: run {
             _state.update {
                 it.copy(

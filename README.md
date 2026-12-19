@@ -82,6 +82,17 @@ app/src/main/java/com/example/
 ./gradlew :app:testDebugUnitTest
 ```
 
+### Bundled Offline Audio (Zero-Latency Static Lessons)
+
+Static Urdu lessons can be pre-generated once with your own Gemini API key and committed into `app/src/main/assets/qaida_audio/` so they play instantly offline with 0 tokens while keeping live Gemini for **Gup Shup chat**:
+
+```bash
+export GEMINI_API_KEY="YOUR_GEMINI_API_KEY"
+python3 scripts/generate_qaida_audio.py --refresh
+```
+
+Existing clips are skipped automatically, so re-running after adding new lessons only generates new or leftover sounds. See [`scripts/README.md`](scripts/README.md) for full details.
+
 ## Permissions Used
 
 - `INTERNET` — Used only when a parent explicitly configures their own Gemini API key for Gup Shup chat or Gemini AI voice.

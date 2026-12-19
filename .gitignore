@@ -32,3 +32,6 @@ debug.keystore.base64
 *.aab
 .android-preview/
 /public/assets/aistudio/
+__pycache__/
+*.pyc
+

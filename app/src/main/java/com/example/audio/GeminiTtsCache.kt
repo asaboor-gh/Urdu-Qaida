@@ -33,11 +33,7 @@ class GeminiTtsCache(context: Context) {
     private var memoryBytesUsed = 0
     private val memoryCache = object : LinkedHashMap<String, GeminiAudioResult>(64, 0.75f, true) {}
 
-    fun normalizeKey(urduText: String): String {
-        return UrduPronunciationHelper.vocalizeForTts(urduText)
-            .replace(Regex("\\s+"), " ")
-            .trim()
-    }
+    fun normalizeKey(urduText: String): String = Companion.normalizeKey(urduText)
 
     fun getMemoryOnly(normalizedKey: String): GeminiAudioResult? = synchronized(memoryLock) {
         memoryCache[normalizedKey]
@@ -137,22 +133,37 @@ class GeminiTtsCache(context: Context) {
     }
 
     private fun fileForKey(normalizedKey: String): File {
-        val digest = MessageDigest.getInstance("SHA-256")
-            .digest((CACHE_KEY_PREFIX + normalizedKey).toByteArray(Charsets.UTF_8))
-        val hex = buildString(digest.size * 2) {
-            for (b in digest) {
-                val v = b.toInt() and 0xFF
-                append("0123456789abcdef"[v ushr 4])
-                append("0123456789abcdef"[v and 0x0F])
-            }
-        }
-        return File(cacheDir, "$hex.pcm")
+        return File(cacheDir, "${hashForNormalizedKey(normalizedKey)}.pcm")
     }
 
     fun clearMemory() {
         synchronized(memoryLock) {
             memoryCache.clear()
             memoryBytesUsed = 0
+        }
+    }
+
+    companion object {
+        fun normalizeKey(urduText: String): String {
+            return UrduPronunciationHelper.vocalizeForTts(urduText)
+                .replace(Regex("\\s+"), " ")
+                .trim()
+        }
+
+        fun hashForNormalizedKey(normalizedKey: String): String {
+            val digest = MessageDigest.getInstance("SHA-256")
+                .digest((CACHE_KEY_PREFIX + normalizedKey).toByteArray(Charsets.UTF_8))
+            return buildString(digest.size * 2) {
+                for (b in digest) {
+                    val v = b.toInt() and 0xFF
+                    append("0123456789abcdef"[v ushr 4])
+                    append("0123456789abcdef"[v and 0x0F])
+                }
+            }
+        }
+
+        fun hashForUrduText(urduText: String): String {
+            return hashForNormalizedKey(normalizeKey(urduText))
         }
     }
 }

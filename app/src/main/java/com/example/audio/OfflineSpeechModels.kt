@@ -26,6 +26,7 @@ data class SpeechStatusInfo(
     val isSynthesizing: Boolean = false,
     val isSpeaking: Boolean = false,
     val activeSpeechText: String? = null,
+    val bundledClipCount: Int = 0,
     val lastErrorUrdu: String? = null
 ) {
     fun matchesText(text: String): Boolean {

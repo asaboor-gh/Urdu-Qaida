@@ -2020,11 +2020,17 @@ object QaidaRepository {
                     colorHex = vType.colorHex
                 )
             }.shuffled()
+            val vowelNameUrdu = when (targetType) {
+                LongVowelType.ALIF -> "الف"
+                LongVowelType.WAW -> "واؤ"
+                LongVowelType.CHOTI_YAY -> "چھوٹی یے"
+                LongVowelType.BARI_YAY -> "بڑی ے"
+            }
             QuizQuestion(
                 id = "q_lv_${base.char}_${targetType.name}",
                 promptUrdu = "آواز سن کر درست حرفِ عِلّت والا جوڑ چنیں",
                 promptHintEmoji = "🎵",
-                spokenUrdu = "$targetSyllable، $wordTts",
+                spokenUrdu = "${base.nameUrdu} $vowelNameUrdu $targetSyllable، $wordTts",
                 spokenPhonetic = "${base.romanStem}${targetType.romanSuffix}, $wordRoman",
                 options = options,
                 correctId = "lv_${base.char}_${targetType.name}"

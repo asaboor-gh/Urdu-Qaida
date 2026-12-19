@@ -137,6 +137,19 @@ class QaidaSoundEngine(
                 bundledClipCount = bundledCount,
                 lastErrorUrdu = null
             )
+            !playerState.isReady && bundledCount > 0 -> SpeechStatusInfo(
+                status = SpeechEngineStatus.DEVICE_URDU_LOCAL,
+                detailUrdu = "اسباق کے لیے فوری محفوظ اُردو آواز تیار ہے۔",
+                hasUrduVoice = true,
+                speed = currentSpeed,
+                hasApiKey = false,
+                useGeminiTts = false,
+                isSynthesizing = false,
+                isSpeaking = playerState.isSpeaking,
+                activeSpeechText = playerState.activeSpeechText,
+                bundledClipCount = bundledCount,
+                lastErrorUrdu = null
+            )
             !playerState.isReady -> SpeechStatusInfo(
                 status = SpeechEngineStatus.INITIALIZING,
                 detailUrdu = "مقامی اُردو آواز تیار ہو رہی ہے…",

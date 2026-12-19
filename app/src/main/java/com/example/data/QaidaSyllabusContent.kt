@@ -188,9 +188,12 @@ object QaidaSyllabusContent {
     fun generateHamAwaazQuizQuestions(): List<QuizQuestion> {
         val questions = mutableListOf<QuizQuestion>()
         rhymeFamilies.shuffled().forEach { family ->
-            val chosen = family.wordsUrdu.shuffled()
-            val promptWord = chosen[0]
-            val targetWord = chosen[1]
+            val indices = family.wordsUrdu.indices.shuffled()
+            val promptIdx = indices[0]
+            val targetIdx = indices[1]
+            val promptWord = family.wordsUrdu[promptIdx]
+            val promptTts = family.ttsWordsUrdu.getOrElse(promptIdx) { promptWord }
+            val targetWord = family.wordsUrdu[targetIdx]
             val otherWords = rhymeFamilies
                 .filter { it.id != family.id }
                 .flatMap { it.wordsUrdu }
@@ -209,7 +212,7 @@ object QaidaSyllabusContent {
                     id = "ha_${family.id}",
                     promptUrdu = "«$promptWord» کا ہم آواز لفظ چنیں",
                     promptHintEmoji = "🎶",
-                    spokenUrdu = "$promptWord، $targetWord",
+                    spokenUrdu = promptTts,
                     spokenPhonetic = promptWord,
                     options = options,
                     correctId = "ok_${family.id}_$targetWord"

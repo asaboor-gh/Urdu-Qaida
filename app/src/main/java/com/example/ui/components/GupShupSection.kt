@@ -173,12 +173,10 @@ fun GupShupSection(
                                 modifier = Modifier.fillMaxWidth()
                             )
                             UrduNastaliqText(
-                                text = if (aiState.hasApiKey && aiState.useGeminiTts) {
-                                    "آپ کی ذاتی Gemini چابی فعال ہے — بچوں کی حفاظت کے فلٹر اور Gemini آواز (کیش شدہ) کے ساتھ۔"
-                                } else if (aiState.hasApiKey) {
-                                    "آپ کی ذاتی Gemini چابی محفوظ گپ شپ کے لیے فعال ہے — بولنے کے لیے صرف فون کی مفت مقامی آواز چل رہی ہے۔"
+                                text = if (aiState.hasApiKey) {
+                                    "مٹھو سے اُردو میں محفوظ بات چیت کریں — بولیں یا لکھیں!"
                                 } else {
-                                    "ابھی فون کی مقامی آواز چل رہی ہے۔ ذہین آن لائن گپ شپ کے لیے والدین اپنی Gemini چابی شامل کر سکتے ہیں۔"
+                                    "اُردو میں بولنے اور لکھنے کی محفوظ آف لائن مشق!"
                                 },
                                 fontSize = 13.sp,
                                 color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.85f),
@@ -212,10 +210,10 @@ fun GupShupSection(
                             modifier = Modifier.size(16.dp)
                         )
                         UrduNastaliqText(
-                            text = when {
-                                aiState.hasApiKey && aiState.useGeminiTts -> "محفوظ موڈ فعال (ذاتی چابی + صرف Gemini آواز)"
-                                aiState.hasApiKey -> "محفوظ موڈ فعال (ذاتی چابی + صرف مقامی TTS آواز)"
-                                else -> "مقامی TTS مشق (بغیر انٹرنیٹ محفوظ)"
+                            text = if (aiState.hasApiKey) {
+                                "محفوظ AI گپ شپ فعال"
+                            } else {
+                                "محفوظ آف لائن مشق"
                             },
                             fontSize = 12.sp,
                             fontWeight = FontWeight.Bold,
@@ -265,7 +263,7 @@ fun GupShupSection(
                                 )
                                 Spacer(modifier = Modifier.width(4.dp))
                                 UrduNastaliqText(
-                                    text = if (aiState.hasApiKey) "چابی سیٹنگز" else "والدین چابی",
+                                    text = "والدین سیٹنگز",
                                     fontSize = 12.sp,
                                     fontWeight = FontWeight.Bold,
                                     color = MaterialTheme.colorScheme.primary,

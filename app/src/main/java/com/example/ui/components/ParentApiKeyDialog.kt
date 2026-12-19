@@ -46,7 +46,6 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
-import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -212,6 +211,12 @@ fun ParentApiKeyDialog(
                             ) {
                                 Text(
                                     text = when {
+                                        speechStatus.bundledClipCount > 0 && apiKeyConfig.hasKey && apiKeyConfig.useGeminiTts ->
+                                            "Bundled Voices + Gemini Chat Voice"
+                                        speechStatus.bundledClipCount > 0 && apiKeyConfig.hasKey ->
+                                            "Bundled Voices + Device TTS Chat"
+                                        speechStatus.bundledClipCount > 0 ->
+                                            "Bundled Offline Voices Active"
                                         apiKeyConfig.hasKey && apiKeyConfig.useGeminiTts ->
                                             "Gemini Voice Active (Strict)"
                                         apiKeyConfig.hasKey ->
@@ -226,11 +231,11 @@ fun ParentApiKeyDialog(
                                 Text(
                                     text = when {
                                         speechStatus.bundledClipCount > 0 && apiKeyConfig.hasKey && apiKeyConfig.useGeminiTts ->
-                                            "${speechStatus.bundledClipCount} bundled offline clips play instantly for lessons (0 tokens). Live chat replies use Gemini Voice."
+                                            "${speechStatus.bundledClipCount} bundled offline clips play instantly for lessons (0 tokens). Live Gup Shup replies use Gemini Voice (parent-controlled)."
                                         speechStatus.bundledClipCount > 0 && apiKeyConfig.hasKey ->
-                                            "${speechStatus.bundledClipCount} bundled offline clips play instantly for lessons (0 tokens). Live chat replies use Device TTS."
+                                            "${speechStatus.bundledClipCount} bundled offline clips play instantly for lessons (0 tokens). Live Gup Shup replies use Device TTS (parent-controlled)."
                                         speechStatus.bundledClipCount > 0 ->
-                                            "${speechStatus.bundledClipCount} bundled offline clips play instantly for lessons (0 tokens). Unbundled phrases use Device TTS."
+                                            "${speechStatus.bundledClipCount} bundled offline clips play instantly for lessons (0 tokens). Unlock Parent Settings below to connect Gemini for live Gup Shup."
                                         apiKeyConfig.hasKey && apiKeyConfig.useGeminiTts ->
                                             "Uses ONLY Gemini Urdu voice (never mixes with device TTS). Repeated words play from cache with 0 tokens."
                                         apiKeyConfig.hasKey ->
@@ -246,95 +251,21 @@ fun ParentApiKeyDialog(
                         }
                     }
 
-                    // Exclusive Voice Engine Selector (Device TTS vs Gemini Voice — never both)
-                    Column(
-                        modifier = Modifier.fillMaxWidth(),
-                        verticalArrangement = Arrangement.spacedBy(6.dp)
-                    ) {
-                        Text(
-                            text = if (speechStatus.bundledClipCount > 0) {
-                                "Live Chat / Unbundled Voice (Choose One)"
-                            } else {
-                                "Voice Engine (Choose One)"
-                            },
-                            style = MaterialTheme.typography.labelLarge,
-                            fontWeight = FontWeight.Bold,
-                            color = MaterialTheme.colorScheme.primary
-                        )
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    if (apiKeyConfig.hasKey && apiKeyConfig.useGeminiTts && !speechStatus.lastErrorUrdu.isNullOrBlank()) {
+                        Surface(
+                            shape = RoundedCornerShape(12.dp),
+                            color = MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.7f),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .testTag("gemini_tts_error_banner")
                         ) {
-                            val localSelected = !apiKeyConfig.useGeminiTts || !apiKeyConfig.hasKey
-                            val geminiSelected = apiKeyConfig.hasKey && apiKeyConfig.useGeminiTts
-                            FilterChip(
-                                selected = localSelected,
-                                onClick = { onToggleGeminiTts(false) },
-                                label = {
-                                    Text(
-                                        text = "Device TTS (Free)",
-                                        style = MaterialTheme.typography.labelMedium,
-                                        fontWeight = if (localSelected) FontWeight.Bold else FontWeight.Medium,
-                                        color = if (localSelected) MaterialTheme.colorScheme.onPrimary else LocalContentColor.current,
-                                        maxLines = 1
-                                    )
-                                },
-                                colors = FilterChipDefaults.filterChipColors(
-                                    selectedContainerColor = MaterialTheme.colorScheme.primary
-                                ),
-                                modifier = Modifier
-                                    .weight(1f)
-                                    .heightIn(min = 48.dp)
-                                    .testTag("voice_mode_local_chip")
+                            Text(
+                                text = speechStatus.lastErrorUrdu,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onErrorContainer,
+                                lineHeight = 18.sp,
+                                modifier = Modifier.padding(10.dp)
                             )
-                            FilterChip(
-                                selected = geminiSelected,
-                                enabled = apiKeyConfig.hasKey,
-                                onClick = { onToggleGeminiTts(true) },
-                                label = {
-                                    Text(
-                                        text = "Gemini Voice",
-                                        style = MaterialTheme.typography.labelMedium,
-                                        fontWeight = if (geminiSelected) FontWeight.Bold else FontWeight.Medium,
-                                        color = if (geminiSelected) MaterialTheme.colorScheme.onPrimary else LocalContentColor.current,
-                                        maxLines = 1
-                                    )
-                                },
-                                colors = FilterChipDefaults.filterChipColors(
-                                    selectedContainerColor = MaterialTheme.colorScheme.primary
-                                ),
-                                modifier = Modifier
-                                    .weight(1f)
-                                    .heightIn(min = 48.dp)
-                                    .testTag("voice_mode_gemini_chip")
-                            )
-                        }
-                        Text(
-                            text = if (apiKeyConfig.hasKey) {
-                                "Switching is strict: the other voice will never interrupt or fall back automatically."
-                            } else {
-                                "Connect your Gemini API key in Parent Settings below to unlock Gemini Voice."
-                            },
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            lineHeight = 16.sp
-                        )
-                        if (apiKeyConfig.hasKey && apiKeyConfig.useGeminiTts && !speechStatus.lastErrorUrdu.isNullOrBlank()) {
-                            Surface(
-                                shape = RoundedCornerShape(12.dp),
-                                color = MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.7f),
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .testTag("gemini_tts_error_banner")
-                            ) {
-                                Text(
-                                    text = speechStatus.lastErrorUrdu,
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onErrorContainer,
-                                    lineHeight = 18.sp,
-                                    modifier = Modifier.padding(10.dp)
-                                )
-                            }
                         }
                     }
 
@@ -930,33 +861,76 @@ fun ParentApiKeyDialog(
                                     }
                                 }
 
-                                Row(
+                                Column(
                                     modifier = Modifier.fillMaxWidth(),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.SpaceBetween
+                                    verticalArrangement = Arrangement.spacedBy(6.dp)
                                 ) {
-                                    Column(
-                                        modifier = Modifier.weight(1f),
-                                        verticalArrangement = Arrangement.spacedBy(2.dp)
+                                    Text(
+                                        text = if (speechStatus.bundledClipCount > 0) {
+                                            "Gup Shup / Unbundled Voice (Parent Controlled)"
+                                        } else {
+                                            "Voice Engine (Parent Controlled)"
+                                        },
+                                        style = MaterialTheme.typography.labelLarge,
+                                        fontWeight = FontWeight.Bold,
+                                        color = MaterialTheme.colorScheme.primary
+                                    )
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        horizontalArrangement = Arrangement.spacedBy(8.dp)
                                     ) {
-                                        Text(
-                                            text = "Use Gemini Urdu Voice Only",
-                                            style = MaterialTheme.typography.bodyMedium,
-                                            fontWeight = FontWeight.SemiBold,
-                                            color = MaterialTheme.colorScheme.onSurface
+                                        val localSelected = !apiKeyConfig.useGeminiTts
+                                        val geminiSelected = apiKeyConfig.useGeminiTts
+                                        FilterChip(
+                                            selected = localSelected,
+                                            onClick = { onToggleGeminiTts(false) },
+                                            label = {
+                                                Text(
+                                                    text = "Device TTS (Free)",
+                                                    style = MaterialTheme.typography.labelMedium,
+                                                    fontWeight = if (localSelected) FontWeight.Bold else FontWeight.Medium,
+                                                    color = if (localSelected) MaterialTheme.colorScheme.onPrimary else LocalContentColor.current,
+                                                    maxLines = 1
+                                                )
+                                            },
+                                            colors = FilterChipDefaults.filterChipColors(
+                                                selectedContainerColor = MaterialTheme.colorScheme.primary
+                                            ),
+                                            modifier = Modifier
+                                                .weight(1f)
+                                                .heightIn(min = 48.dp)
+                                                .testTag("voice_mode_local_chip")
                                         )
-                                        Text(
-                                            text = "When ON, uses ONLY Gemini voice (no device TTS fallback). Turn OFF to use Device TTS and save tokens.",
-                                            style = MaterialTheme.typography.bodySmall,
-                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                            lineHeight = 16.sp
+                                        FilterChip(
+                                            selected = geminiSelected,
+                                            onClick = { onToggleGeminiTts(true) },
+                                            label = {
+                                                Text(
+                                                    text = "Gemini Voice",
+                                                    style = MaterialTheme.typography.labelMedium,
+                                                    fontWeight = if (geminiSelected) FontWeight.Bold else FontWeight.Medium,
+                                                    color = if (geminiSelected) MaterialTheme.colorScheme.onPrimary else LocalContentColor.current,
+                                                    maxLines = 1
+                                                )
+                                            },
+                                            colors = FilterChipDefaults.filterChipColors(
+                                                selectedContainerColor = MaterialTheme.colorScheme.primary
+                                            ),
+                                            modifier = Modifier
+                                                .weight(1f)
+                                                .heightIn(min = 48.dp)
+                                                .testTag("voice_mode_gemini_chip")
                                         )
                                     }
-                                    Spacer(modifier = Modifier.width(8.dp))
-                                    Switch(
-                                        checked = apiKeyConfig.useGeminiTts,
-                                        onCheckedChange = onToggleGeminiTts,
-                                        modifier = Modifier.testTag("parent_gemini_tts_switch")
+                                    Text(
+                                        text = if (speechStatus.bundledClipCount > 0) {
+                                            "Static lessons always use the ${speechStatus.bundledClipCount} instant bundled clips (0 tokens). This choice controls live Gup Shup chat voice and stays locked from kids."
+                                        } else {
+                                            "Switching is strict: the other voice will never interrupt or fall back automatically."
+                                        },
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        lineHeight = 16.sp
                                     )
                                 }
                             }
@@ -1205,7 +1179,11 @@ fun ParentApiKeyDialog(
                                             color = successColor
                                         )
                                         Text(
-                                            text = "All lessons work offline with free device voice. Connecting your own Gemini API key is optional for interactive chat and natural Urdu voice.",
+                                            text = if (speechStatus.bundledClipCount > 0) {
+                                                "All lessons, stories, and games work offline with ${speechStatus.bundledClipCount} bundled Urdu voice clips. Connecting your own Gemini API key is optional for live Gup Shup chat and voice."
+                                            } else {
+                                                "All lessons work offline with free device voice. Connecting your own Gemini API key is optional for interactive chat and natural Urdu voice."
+                                            },
                                             style = MaterialTheme.typography.bodySmall,
                                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                                             lineHeight = 16.sp

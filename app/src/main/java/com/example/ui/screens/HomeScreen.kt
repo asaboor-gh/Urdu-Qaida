@@ -32,7 +32,9 @@ import androidx.compose.material.icons.automirrored.filled.MenuBook
 import androidx.compose.material.icons.automirrored.filled.VolumeUp
 import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.AutoStories
+import androidx.compose.material.icons.filled.CollectionsBookmark
 import androidx.compose.material.icons.filled.Draw
+import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Quiz
 import androidx.compose.material.icons.filled.Shuffle
 import androidx.compose.material.icons.filled.Star
@@ -222,7 +224,7 @@ fun HomeScreen(
         LibraryTileSpec(
             urduTitle = "بنیادی خزانہ",
             urduSubtitle = "گنتی ۱-۲۰، اشکال، رنگ، الفاظ اور آداب",
-            icon = Icons.AutoMirrored.Filled.MenuBook,
+            icon = Icons.Filled.CollectionsBookmark,
             accentHex = 0xFFD97706,
             tag = "home_tile_counting",
             onClick = { onNavigateToLibrary(null) }
@@ -357,10 +359,17 @@ fun HomeScreen(
                                         .heightIn(min = 48.dp)
                                         .testTag("home_quick_start_button")
                                 ) {
-                                    Box(
-                                        contentAlignment = Alignment.Center,
-                                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp)
+                                    Row(
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(5.dp),
+                                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 6.dp)
                                     ) {
+                                        Icon(
+                                            imageVector = Icons.Filled.PlayArrow,
+                                            contentDescription = null,
+                                            tint = Color(0xFF1E293B),
+                                            modifier = Modifier.size(16.dp)
+                                        )
                                         UrduNastaliqText(
                                             text = "شروع کریں",
                                             fontSize = 14.sp,

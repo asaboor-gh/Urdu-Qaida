@@ -22,8 +22,10 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.VolumeUp
+import androidx.compose.material.icons.filled.JoinInner
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Star
+import androidx.compose.material.icons.filled.Translate
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.FilterChip
@@ -175,6 +177,14 @@ fun MemoryMatchGameSection(
                 FilterChip(
                     selected = !state.useWordPairs,
                     onClick = { onToggleTopic(false) },
+                    leadingIcon = {
+                        Icon(
+                            imageVector = Icons.Filled.Translate,
+                            contentDescription = null,
+                            tint = if (!state.useWordPairs) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.primary,
+                            modifier = Modifier.size(16.dp)
+                        )
+                    },
                     label = {
                         UrduNastaliqText(
                             text = "حروف اور الفاظ",
@@ -192,6 +202,14 @@ fun MemoryMatchGameSection(
                 FilterChip(
                     selected = state.useWordPairs,
                     onClick = { onToggleTopic(true) },
+                    leadingIcon = {
+                        Icon(
+                            imageVector = Icons.Filled.JoinInner,
+                            contentDescription = null,
+                            tint = if (state.useWordPairs) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.primary,
+                            modifier = Modifier.size(16.dp)
+                        )
+                    },
                     label = {
                         UrduNastaliqText(
                             text = "الفاظ کے جوڑے",

@@ -37,15 +37,25 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.Chat
+import androidx.compose.material.icons.automirrored.filled.DirectionsWalk
 import androidx.compose.material.icons.automirrored.filled.Send
 import androidx.compose.material.icons.automirrored.filled.VolumeUp
+import androidx.compose.material.icons.filled.AutoStories
+import androidx.compose.material.icons.filled.Bolt
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Cloud
 import androidx.compose.material.icons.filled.DeleteSweep
+import androidx.compose.material.icons.filled.Face
+import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.Key
 import androidx.compose.material.icons.filled.Mic
+import androidx.compose.material.icons.filled.Palette
+import androidx.compose.material.icons.filled.RecordVoiceOver
+import androidx.compose.material.icons.filled.Speed
 import androidx.compose.material.icons.filled.Stop
 import androidx.compose.material.icons.filled.VerifiedUser
+import androidx.compose.material.icons.filled.WavingHand
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.FilterChip
@@ -283,6 +293,17 @@ fun GupShupSection(
                         selected = aiState.mode == mode,
                         onClick = { onSelectMode(mode) },
                         shape = SegmentedButtonDefaults.itemShape(index = index, count = GupShupMode.entries.size),
+                        icon = {
+                            Icon(
+                                imageVector = if (mode == GupShupMode.REPLY) {
+                                    Icons.AutoMirrored.Filled.Chat
+                                } else {
+                                    Icons.Filled.RecordVoiceOver
+                                },
+                                contentDescription = null,
+                                modifier = Modifier.size(16.dp)
+                            )
+                        },
                         modifier = Modifier
                             .heightIn(min = 48.dp)
                             .testTag("gup_shup_mode_${mode.name.lowercase()}")
@@ -300,10 +321,10 @@ fun GupShupSection(
             }
 
             // Speech Speed Chips
-            Row(
+            FlowRow(
                 modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalArrangement = Arrangement.spacedBy(6.dp)
             ) {
                 UrduNastaliqText(
                     text = "رفتار:",
@@ -311,13 +332,27 @@ fun GupShupSection(
                     fontWeight = FontWeight.Bold,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     maxLines = 1,
-                    softWrap = false
+                    softWrap = false,
+                    modifier = Modifier.align(Alignment.CenterVertically)
                 )
                 SpeechSpeed.entries.forEach { preset ->
                     val selected = aiState.speed == preset
+                    val speedIcon = when (preset) {
+                        SpeechSpeed.SLOW -> Icons.AutoMirrored.Filled.DirectionsWalk
+                        SpeechSpeed.NORMAL -> Icons.Filled.Speed
+                        SpeechSpeed.FAST -> Icons.Filled.Bolt
+                    }
                     FilterChip(
                         selected = selected,
                         onClick = { onSelectSpeed(preset) },
+                        leadingIcon = {
+                            Icon(
+                                imageVector = speedIcon,
+                                contentDescription = null,
+                                tint = if (selected) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.primary,
+                                modifier = Modifier.size(16.dp)
+                            )
+                        },
                         label = {
                             UrduNastaliqText(
                                 text = preset.labelUrdu,
@@ -345,9 +380,25 @@ fun GupShupSection(
             ) {
                 items(LocalUrduAiEngine.phrasePacks, key = { it.id }) { pack ->
                     val selected = pack.id == activePack.id
+                    val packIcon = when (pack.id) {
+                        "greetings" -> Icons.Filled.WavingHand
+                        "intro" -> Icons.Filled.Face
+                        "fruits_colors" -> Icons.Filled.Palette
+                        "numbers_story" -> Icons.Filled.AutoStories
+                        "adab" -> Icons.Filled.Favorite
+                        else -> Icons.AutoMirrored.Filled.Chat
+                    }
                     FilterChip(
                         selected = selected,
                         onClick = { selectedPackId = pack.id },
+                        leadingIcon = {
+                            Icon(
+                                imageVector = packIcon,
+                                contentDescription = null,
+                                tint = if (selected) MaterialTheme.colorScheme.onSecondary else MaterialTheme.colorScheme.secondary,
+                                modifier = Modifier.size(16.dp)
+                            )
+                        },
                         label = {
                             UrduNastaliqText(
                                 text = pack.titleUrdu,

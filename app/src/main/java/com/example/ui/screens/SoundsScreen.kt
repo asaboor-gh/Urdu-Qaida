@@ -26,6 +26,9 @@ import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.VolumeUp
+import androidx.compose.material.icons.filled.Air
+import androidx.compose.material.icons.filled.GraphicEq
+import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.FilterChip
@@ -120,13 +123,20 @@ fun SoundsScreen(
                             selected = selectedTab == 0,
                             onClick = { selectedTab = 0 },
                             shape = SegmentedButtonDefaults.itemShape(index = 0, count = 3),
+                            icon = {
+                                Icon(
+                                    imageVector = Icons.Filled.Air,
+                                    contentDescription = null,
+                                    modifier = Modifier.size(15.dp)
+                                )
+                            },
                             modifier = Modifier
                                 .heightIn(min = 48.dp)
                                 .testTag("tab_bhaari_huroof")
                         ) {
                             UrduNastaliqText(
                                 text = "بھاری (بھ)",
-                                fontSize = 13.sp,
+                                fontSize = 12.sp,
                                 color = LocalContentColor.current,
                                 maxLines = 1,
                                 softWrap = false,
@@ -137,13 +147,20 @@ fun SoundsScreen(
                             selected = selectedTab == 1,
                             onClick = { selectedTab = 1 },
                             shape = SegmentedButtonDefaults.itemShape(index = 1, count = 3),
+                            icon = {
+                                Icon(
+                                    imageVector = Icons.Filled.Tune,
+                                    contentDescription = null,
+                                    modifier = Modifier.size(15.dp)
+                                )
+                            },
                             modifier = Modifier
                                 .heightIn(min = 48.dp)
                                 .testTag("tab_harkaat")
                         ) {
                             UrduNastaliqText(
                                 text = "حرکات",
-                                fontSize = 13.sp,
+                                fontSize = 12.sp,
                                 color = LocalContentColor.current,
                                 maxLines = 1,
                                 softWrap = false,
@@ -154,13 +171,20 @@ fun SoundsScreen(
                             selected = selectedTab == 2,
                             onClick = { selectedTab = 2 },
                             shape = SegmentedButtonDefaults.itemShape(index = 2, count = 3),
+                            icon = {
+                                Icon(
+                                    imageVector = Icons.Filled.GraphicEq,
+                                    contentDescription = null,
+                                    modifier = Modifier.size(15.dp)
+                                )
+                            },
                             modifier = Modifier
                                 .heightIn(min = 48.dp)
                                 .testTag("tab_long_vowels")
                         ) {
                             UrduNastaliqText(
                                 text = "حروفِ عِلّت",
-                                fontSize = 13.sp,
+                                fontSize = 12.sp,
                                 color = LocalContentColor.current,
                                 maxLines = 1,
                                 softWrap = false,

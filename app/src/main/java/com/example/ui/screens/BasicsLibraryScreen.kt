@@ -29,7 +29,15 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.MenuBook
 import androidx.compose.material.icons.automirrored.filled.VolumeUp
+import androidx.compose.material.icons.filled.Apps
+import androidx.compose.material.icons.filled.CalendarMonth
+import androidx.compose.material.icons.filled.Category
+import androidx.compose.material.icons.filled.Favorite
+import androidx.compose.material.icons.filled.JoinInner
+import androidx.compose.material.icons.filled.Palette
+import androidx.compose.material.icons.filled.Pin
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.Icon
@@ -183,9 +191,27 @@ fun BasicsLibraryScreen(
                     ) {
                         itemsIndexed(filterOptions) { _, (key, label) ->
                             val isSel = selectedFilter == key
+                            val filterIcon = when (key) {
+                                "numbers" -> Icons.Filled.Pin
+                                "shapes" -> Icons.Filled.Category
+                                "colors" -> Icons.Filled.Palette
+                                "days" -> Icons.Filled.CalendarMonth
+                                "vocab" -> Icons.AutoMirrored.Filled.MenuBook
+                                "pairs" -> Icons.Filled.JoinInner
+                                "adab" -> Icons.Filled.Favorite
+                                else -> Icons.Filled.Apps
+                            }
                             FilterChip(
                                 selected = isSel,
                                 onClick = { onSelectFilter(key) },
+                                leadingIcon = {
+                                    Icon(
+                                        imageVector = filterIcon,
+                                        contentDescription = null,
+                                        tint = if (isSel) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.primary,
+                                        modifier = Modifier.size(16.dp)
+                                    )
+                                },
                                 label = {
                                     UrduNastaliqText(
                                         text = label,

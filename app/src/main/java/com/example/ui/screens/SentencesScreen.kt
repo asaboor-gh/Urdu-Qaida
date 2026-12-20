@@ -42,10 +42,15 @@ import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.ArrowForward
 import androidx.compose.material.icons.automirrored.filled.MenuBook
 import androidx.compose.material.icons.automirrored.filled.VolumeUp
+import androidx.compose.material.icons.filled.Apps
 import androidx.compose.material.icons.filled.AutoStories
 import androidx.compose.material.icons.filled.Cancel
 import androidx.compose.material.icons.filled.CheckCircle
+import androidx.compose.material.icons.filled.Favorite
+import androidx.compose.material.icons.filled.Home
+import androidx.compose.material.icons.filled.Pets
 import androidx.compose.material.icons.filled.Quiz
+import androidx.compose.material.icons.filled.School
 import androidx.compose.material.icons.filled.Star
 import androidx.compose.material.icons.filled.Stop
 import androidx.compose.material3.Button
@@ -343,6 +348,14 @@ fun SentencesScreen(
                                     FilterChip(
                                         selected = selectedCategory == null,
                                         onClick = { selectedCategory = null },
+                                        leadingIcon = {
+                                            Icon(
+                                                imageVector = Icons.Filled.Apps,
+                                                contentDescription = null,
+                                                tint = if (selectedCategory == null) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.primary,
+                                                modifier = Modifier.size(16.dp)
+                                            )
+                                        },
                                         label = {
                                             UrduNastaliqText(
                                                 text = "سب (${QaidaRepository.sentences.size.toUrduDigits()})",
@@ -361,9 +374,24 @@ fun SentencesScreen(
                                 }
                                 itemsIndexed(categories) { idx, cat ->
                                     val isSel = selectedCategory == cat
+                                    val catIcon = when (cat) {
+                                        "میرا گھر" -> Icons.Filled.Home
+                                        "جانور و قدرت" -> Icons.Filled.Pets
+                                        "اچھی عادتیں" -> Icons.Filled.Favorite
+                                        "میرا اسکول" -> Icons.Filled.School
+                                        else -> Icons.Filled.AutoStories
+                                    }
                                     FilterChip(
                                         selected = isSel,
                                         onClick = { selectedCategory = if (isSel) null else cat },
+                                        leadingIcon = {
+                                            Icon(
+                                                imageVector = catIcon,
+                                                contentDescription = null,
+                                                tint = if (isSel) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.primary,
+                                                modifier = Modifier.size(16.dp)
+                                            )
+                                        },
                                         label = {
                                             UrduNastaliqText(
                                                 text = cat,

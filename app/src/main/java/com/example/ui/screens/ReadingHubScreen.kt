@@ -6,6 +6,12 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.MenuBook
+import androidx.compose.material.icons.filled.AutoStories
+import androidx.compose.material.icons.filled.Extension
+import androidx.compose.material3.Icon
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SegmentedButton
@@ -76,13 +82,20 @@ fun ReadingHubScreen(
                     selected = readingTab == 0,
                     onClick = { onSelectReadingTab(0) },
                     shape = SegmentedButtonDefaults.itemShape(index = 0, count = 3),
+                    icon = {
+                        Icon(
+                            imageVector = Icons.Filled.Extension,
+                            contentDescription = null,
+                            modifier = Modifier.size(16.dp)
+                        )
+                    },
                     modifier = Modifier
                         .heightIn(min = 48.dp)
                         .testTag("reading_hub_tab_jorh_torh")
                 ) {
                     UrduNastaliqText(
                         text = "جوڑ توڑ",
-                        fontSize = 14.sp,
+                        fontSize = 13.sp,
                         color = LocalContentColor.current,
                         maxLines = 1,
                         softWrap = false,
@@ -93,13 +106,20 @@ fun ReadingHubScreen(
                     selected = readingTab == 1,
                     onClick = { onSelectReadingTab(1) },
                     shape = SegmentedButtonDefaults.itemShape(index = 1, count = 3),
+                    icon = {
+                        Icon(
+                            imageVector = Icons.Filled.AutoStories,
+                            contentDescription = null,
+                            modifier = Modifier.size(16.dp)
+                        )
+                    },
                     modifier = Modifier
                         .heightIn(min = 48.dp)
                         .testTag("reading_hub_tab_sentences")
                 ) {
                     UrduNastaliqText(
                         text = "جملے",
-                        fontSize = 14.sp,
+                        fontSize = 13.sp,
                         color = LocalContentColor.current,
                         maxLines = 1,
                         softWrap = false,
@@ -110,13 +130,20 @@ fun ReadingHubScreen(
                     selected = readingTab == 2,
                     onClick = { onSelectReadingTab(2) },
                     shape = SegmentedButtonDefaults.itemShape(index = 2, count = 3),
+                    icon = {
+                        Icon(
+                            imageVector = Icons.AutoMirrored.Filled.MenuBook,
+                            contentDescription = null,
+                            modifier = Modifier.size(16.dp)
+                        )
+                    },
                     modifier = Modifier
                         .heightIn(min = 48.dp)
                         .testTag("reading_hub_tab_stories")
                 ) {
                     UrduNastaliqText(
                         text = "کہانیاں",
-                        fontSize = 14.sp,
+                        fontSize = 13.sp,
                         color = LocalContentColor.current,
                         maxLines = 1,
                         softWrap = false,

@@ -811,47 +811,43 @@ object UrduPronunciationHelper {
         "ٹکٹ" to "ٹِکَٹ"
     )
 
+    // Universal TTS-only phonetic overrides (applied in all contexts, never shown on screen).
     private val ttsOnlyOverrides: Map<String, String> = mapOf(
         "منہ" to "مُوں",
         "مُنہ" to "مُوں",
         "مُوں" to "مُوں",
         "اللہ" to "اَللّٰہ",
-        // Prevent -e-/-ai- medial yay words from being read as -ee- (e.g., sheer, seb, teel)
+        // Prevent Arabic emphatic-d pronunciation ("hawd", "dila") on Urdu ض words
+        "حوض" to "حَوز",
+        "ضلع" to "زِلَع",
+        "ضِلَع" to "زِلَع",
+        // Prevent "sheerni" misread on lioness
+        "شیرنی" to "شَیرنی"
+    )
+
+    // Applied ONLY in short utterances (<= 2 words, e.g., letter/word/joining/pair cards) where
+    // Gemini TTS lacks sentence context and otherwise guesses Persian/Arabic -ee- (sheer, seep, theez, meez).
+    // Full sentences keep natural orthography so words like کیلا/کیلے, ریل, کھیل, and sentence context stay pure.
+    private val shortPhraseTtsOverrides: Map<String, String> = mapOf(
         "سیب" to "سَیب",
         "شیر" to "شَیر",
-        "شیرنی" to "شَیرنی",
-        "بیر" to "بَیر",
-        "پیٹ" to "پَیٹ",
-        "تیل" to "تَیل",
-        "جیب" to "جَیب",
-        "دیر" to "دَیر",
-        "ریت" to "رَیت",
-        "ریل" to "رَیل",
-        "کھیل" to "کھَیل",
-        "کھیلتے" to "کھَیلتے",
-        "کھیلتی" to "کھَیلتی",
-        "کھیلنے" to "کھَیلنے",
-        "گیند" to "گَیند",
-        "لیٹ" to "لَیٹ",
-        "میز" to "مَیز",
-        "نیک" to "نَیک",
-        "کیلا" to "کَیلا",
-        "کیلے" to "کَیلے",
         "تیز" to "تَیز",
-        "تیرہ" to "تَیرہ",
+        "میز" to "مَیز",
+        "تیغ" to "تَیغ"
+    )
+
+    // Applied ONLY when spoken as a completely isolated single word (wordCount == 1) where bare
+    // Arabic-script tokens were verified to be misread as -ee- or -oo- (beer, deer, jeeb, neek, safeed, phooda).
+    private val singleWordTtsOverrides: Map<String, String> = mapOf(
         "سفید" to "سَفَید",
         "سَفید" to "سَفَید",
-        "تیغ" to "تَیغ",
-        "قینچی" to "قَینچی",
-        "بیٹھا" to "بَیٹھا",
-        "بیٹھی" to "بَیٹھی",
-        // Prevent -au- medial waw words from being read as -oo- (e.g., pooda, hooz)
-        "پودا" to "پَودا",
-        "پودے" to "پَودے",
-        "حوض" to "حَوض",
-        "فوجی" to "فَوجی",
-        "شوق" to "شَوق",
-        "چودہ" to "چَودہ"
+        "بیر" to "بَیر",
+        "دیر" to "دَیر",
+        "جیب" to "جَیب",
+        "ریت" to "رَیت",
+        "نیک" to "نَیک",
+        "تیل" to "تَیل",
+        "پودا" to "پَودا"
     )
 
     private val vocativeTargets = mapOf(
@@ -918,6 +914,7 @@ object UrduPronunciationHelper {
                 .replace(Regex("[«»•—–_←→|]"), " ")
                 .replace(Regex("\\s+"), " ")
         )
+        val wordCount = wordRegex.findAll(cleaned).count()
         return wordRegex.replace(cleaned) { match ->
             val word = match.value
             val before = cleaned.substring(0, match.range.first)
@@ -927,6 +924,8 @@ object UrduPronunciationHelper {
                 word == "ہوا" -> resolveContextualHawa(before, after, useHuaFallback = false)
                 word == "کیا" -> resolveContextualKiya(before)
                 else -> ttsOnlyOverrides[word]
+                    ?: (if (wordCount <= 2) shortPhraseTtsOverrides[word] else null)
+                    ?: (if (wordCount == 1) singleWordTtsOverrides[word] else null)
                     ?: vocalizedWordMap[word]
                     ?: displayAerabOverrides[word]
                     ?: word

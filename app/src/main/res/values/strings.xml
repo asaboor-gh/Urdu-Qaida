@@ -1,4 +1,4 @@
-<resources>
+<resources xmlns:tools="http://schemas.android.com/tools">
     <string name="app_name">اُردو قاعدہ</string>
 
     <!-- Exact 5-Tab Bottom Navigation & Rail Titles -->
@@ -52,7 +52,7 @@
     <string name="mode_jorh">جوڑ (بنائیں)</string>
     <string name="mode_torh">توڑ (الگ کریں)</string>
     <string name="jorh_instruction">دائیں سے بائیں درست حروف دبا کر لفظ بنائیں</string>
-    <string name="torh_instruction">اس لفظ کے حروف ترتیب سے الگ الگ دبائیں</string>
+    <string name="torh_instruction" tools:ignore="Typos">اس لفظ کے حروف ترتیب سے الگ الگ دبائیں</string>
     <string name="clear_word">دوبارہ</string>
     <string name="next_word">اگلا لفظ</string>
     <string name="hear_word">لفظ سنیں</string>

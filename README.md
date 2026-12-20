@@ -67,15 +67,17 @@ app/src/main/java/com/example/
     └── theme/                   # Material 3 color schemes, typography & shapes
 ```
 
-## Running Locally
+## Running Locally & Building a Signed APK
 
 **Prerequisites:** [Android Studio](https://developer.android.com/studio) (AGP 9.x / JDK 11+)
 
-1. Clone this repository and open the root folder in Android Studio.
-2. Let Gradle sync project dependencies.
-3. Because signing keystores (`debug.keystore`, `*.jks`) are excluded from Git for security, either configure your own debug/release signing config or remove `signingConfig = signingConfigs.getByName("debugConfig")` from `app/build.gradle.kts` when building locally.
-4. *(Optional)* No `.env` key is required to run the app. If you want to test Gemini chat or AI voice, add your own Gemini API key inside the app's **Parent Settings** dialog (it stays encrypted on your device).
-5. Run on an Android emulator or device (`minSdk 24`, `targetSdk 36`).
+1. Open the exported project root folder in Android Studio and let Gradle sync (no `google-services.json` or `.env` key is required; `googleServices.missing.passthrough=true` is already enabled).
+2. **Debug run:** Click **Run (▶)** on an emulator or device (`minSdk 24`, `targetSdk 36`, `versionCode 31`).
+3. **Signed Release APK / Play Store Bundle (minimal effort):**
+   - **Recommended (Android Studio UI):** Open **Build → Generate Signed App Bundle / APK…**, choose **APK** (for direct install) or **Android App Bundle** (for Play Store), select your `.jks` keystore (or click **Create new…**), pick the **`release`** build variant, and click **Finish**. Android Studio signs the output directly without modifying `app/build.gradle.kts`.
+   - **Or CLI / CI:** Export `KEYSTORE_PATH`, `STORE_PASSWORD`, and `KEY_PASSWORD` (alias `upload`), then run `./gradlew :app:assembleRelease` or `./gradlew :app:bundleRelease`.
+4. **Keystores & security:** Keystores (`debug.keystore`, `*.jks`) and `local.properties` stay excluded from Git. All static offline audio (1,017 `.m4a` clips) is already bundled in `app/src/main/assets/qaida_audio/`.
+5. *(Optional)* Parents can enter their own Gemini API key inside the app's **Parent Settings** dialog (encrypted at rest via Android Keystore).
 
 ### Running Tests
 

@@ -1,21 +1,23 @@
-# Add project specific ProGuard rules here.
-# You can control the set of applied configuration files using the
-# proguardFiles setting in build.gradle.
-#
-# For more details, see
-#   http://developer.android.com/guide/developing/tools/proguard.html
+# Urdu Qaida ProGuard / R8 Rules
+# Note: isMinifyEnabled is currently false in app/build.gradle.kts for predictable export builds.
+# These rules protect critical runtime classes if you enable R8 shrinking in Android Studio later.
 
-# If your project uses WebView with JS, uncomment the following
-# and specify the fully qualified class name to the JavaScript interface
-# class:
-#-keepclassmembers class fqcn.of.javascript.interface.for.webview {
-#   public *;
-#}
+# Keep line numbers for readable crash stack traces in Play Console
+-keepattributes SourceFile,LineNumberTable
+-renamesourcefileattribute SourceFile
 
-# Uncomment this to preserve the line number information for
-# debugging stack traces.
-#-keepattributes SourceFile,LineNumberTable
+# Keep DataStore protobuf / preferences runtime classes
+-keep class androidx.datastore.** { *; }
 
-# If you keep the line number information, uncomment this to
-# hide the original source file name.
-#-renamesourcefileattribute SourceFile
+# Keep org.json classes referenced by GeminiByoClient
+-keep class org.json.** { *; }
+
+# Preserve Android Keystore & cryptographic provider classes used by SecureApiKeyStore
+-keep class android.security.keystore.** { *; }
+-keep class javax.crypto.** { *; }
+
+# Keep ViewModel subclasses instantiated via factory/reflection
+-keep class * extends androidx.lifecycle.ViewModel { *; }
+
+# Avoid R8 warnings on optional unused annotation references
+-dontwarn org.jetbrains.annotations.**

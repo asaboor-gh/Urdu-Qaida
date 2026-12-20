@@ -4,6 +4,7 @@ import android.content.Context
 import android.security.keystore.KeyGenParameterSpec
 import android.security.keystore.KeyProperties
 import android.util.Base64
+import androidx.core.content.edit
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -88,27 +89,27 @@ class SecureApiKeyStore(context: Context) {
             cipher.init(Cipher.ENCRYPT_MODE, secretKey)
             val iv = cipher.iv
             val cipherText = cipher.doFinal(clean.toByteArray(Charsets.UTF_8))
-            prefs.edit()
-                .putString(KEY_IV, Base64.encodeToString(iv, Base64.NO_WRAP))
-                .putString(KEY_CIPHERTEXT, Base64.encodeToString(cipherText, Base64.NO_WRAP))
-                .apply()
+            prefs.edit {
+                putString(KEY_IV, Base64.encodeToString(iv, Base64.NO_WRAP))
+                putString(KEY_CIPHERTEXT, Base64.encodeToString(cipherText, Base64.NO_WRAP))
+            }
             _config.value = readConfig()
             true
         }.getOrDefault(false)
     }
 
     fun clearApiKey() {
-        prefs.edit()
-            .remove(KEY_IV)
-            .remove(KEY_CIPHERTEXT)
-            .putBoolean(KEY_USE_GEMINI_TTS, false)
-            .apply()
+        prefs.edit {
+            remove(KEY_IV)
+            remove(KEY_CIPHERTEXT)
+            putBoolean(KEY_USE_GEMINI_TTS, false)
+        }
         _config.value = _config.value.copy(hasKey = false, maskedKey = "", useGeminiTts = false)
     }
 
     fun setUseGeminiTts(enabled: Boolean) {
         val effective = enabled && !getApiKey().isNullOrBlank()
-        prefs.edit().putBoolean(KEY_USE_GEMINI_TTS, effective).apply()
+        prefs.edit { putBoolean(KEY_USE_GEMINI_TTS, effective) }
         _config.value = _config.value.copy(useGeminiTts = effective)
     }
 
@@ -123,12 +124,12 @@ class SecureApiKeyStore(context: Context) {
         return runCatching {
             val salt = ByteArray(PIN_SALT_BYTES).also { SecureRandom().nextBytes(it) }
             val hash = hashPin(pin, salt)
-            prefs.edit()
-                .putString(KEY_PIN_SALT, Base64.encodeToString(salt, Base64.NO_WRAP))
-                .putString(KEY_PIN_HASH, Base64.encodeToString(hash, Base64.NO_WRAP))
-                .putInt(KEY_PIN_FAILED_ATTEMPTS, 0)
-                .putLong(KEY_PIN_LOCKOUT_UNTIL_MS, 0L)
-                .apply()
+            prefs.edit {
+                putString(KEY_PIN_SALT, Base64.encodeToString(salt, Base64.NO_WRAP))
+                putString(KEY_PIN_HASH, Base64.encodeToString(hash, Base64.NO_WRAP))
+                putInt(KEY_PIN_FAILED_ATTEMPTS, 0)
+                putLong(KEY_PIN_LOCKOUT_UNTIL_MS, 0L)
+            }
             _config.value = _config.value.copy(hasParentPin = true)
             true
         }.getOrDefault(false)
@@ -156,24 +157,24 @@ class SecureApiKeyStore(context: Context) {
         }.getOrDefault(false)
 
         if (matched) {
-            prefs.edit()
-                .putInt(KEY_PIN_FAILED_ATTEMPTS, 0)
-                .putLong(KEY_PIN_LOCKOUT_UNTIL_MS, 0L)
-                .apply()
+            prefs.edit {
+                putInt(KEY_PIN_FAILED_ATTEMPTS, 0)
+                putLong(KEY_PIN_LOCKOUT_UNTIL_MS, 0L)
+            }
             return PinVerifyResult.Success
         }
 
         val nextAttempts = prefs.getInt(KEY_PIN_FAILED_ATTEMPTS, 0) + 1
         return if (nextAttempts >= MAX_PIN_ATTEMPTS) {
-            prefs.edit()
-                .putInt(KEY_PIN_FAILED_ATTEMPTS, 0)
-                .putLong(KEY_PIN_LOCKOUT_UNTIL_MS, nowMs + PIN_LOCKOUT_DURATION_MS)
-                .apply()
+            prefs.edit {
+                putInt(KEY_PIN_FAILED_ATTEMPTS, 0)
+                putLong(KEY_PIN_LOCKOUT_UNTIL_MS, nowMs + PIN_LOCKOUT_DURATION_MS)
+            }
             PinVerifyResult.LockedOut((PIN_LOCKOUT_DURATION_MS / 1000L).toInt())
         } else {
-            prefs.edit()
-                .putInt(KEY_PIN_FAILED_ATTEMPTS, nextAttempts)
-                .apply()
+            prefs.edit {
+                putInt(KEY_PIN_FAILED_ATTEMPTS, nextAttempts)
+            }
             PinVerifyResult.Invalid(MAX_PIN_ATTEMPTS - nextAttempts)
         }
     }

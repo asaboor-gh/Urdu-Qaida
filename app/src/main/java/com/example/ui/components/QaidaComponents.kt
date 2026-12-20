@@ -7,6 +7,8 @@ import android.graphics.Typeface
 import android.text.Layout
 import android.text.StaticLayout
 import android.text.TextPaint
+import androidx.core.graphics.createBitmap
+import androidx.core.graphics.withTranslation
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
@@ -202,12 +204,11 @@ private fun probeGlyphUpperComponent(typeface: Typeface, text: String): ProbeUpp
         .build()
 
     val layoutTopOffset = ((PROBE_CANVAS_SIZE - staticLayout.height) / 2f).coerceAtLeast(16f)
-    val bitmap = Bitmap.createBitmap(PROBE_CANVAS_SIZE, PROBE_CANVAS_SIZE, Bitmap.Config.ARGB_8888)
+    val bitmap = createBitmap(PROBE_CANVAS_SIZE, PROBE_CANVAS_SIZE, Bitmap.Config.ARGB_8888)
     val androidCanvas = AndroidCanvas(bitmap)
-    androidCanvas.save()
-    androidCanvas.translate(0f, layoutTopOffset)
-    staticLayout.draw(androidCanvas)
-    androidCanvas.restore()
+    androidCanvas.withTranslation(0f, layoutTopOffset) {
+        staticLayout.draw(this)
+    }
 
     val pixels = IntArray(PROBE_CANVAS_SIZE * PROBE_CANVAS_SIZE)
     bitmap.getPixels(pixels, 0, PROBE_CANVAS_SIZE, 0, 0, PROBE_CANVAS_SIZE, PROBE_CANVAS_SIZE)
@@ -493,11 +494,10 @@ fun UrduCenteredGlyph(
                 measured.layout.draw(nc)
                 nc.restore()
 
-                nc.save()
-                nc.translate(measured.markDx, measured.markDy)
-                nc.clipRect(-500f, -1000f, PROBE_CANVAS_SIZE + 500f, markClip)
-                markLayout.draw(nc)
-                nc.restore()
+                nc.withTranslation(measured.markDx, measured.markDy) {
+                    clipRect(-500f, -1000f, PROBE_CANVAS_SIZE + 500f, markClip)
+                    markLayout.draw(this)
+                }
             } else {
                 measured.layout.draw(nc)
             }

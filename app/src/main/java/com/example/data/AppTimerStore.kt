@@ -1,6 +1,7 @@
 package com.example.data
 
 import android.content.Context
+import androidx.core.content.edit
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -45,10 +46,10 @@ class AppTimerStore(
         val used = if (storedDate == today) {
             prefs.getInt(KEY_USED_SECONDS, 0).coerceAtLeast(0)
         } else {
-            prefs.edit()
-                .putString(KEY_DATE, today)
-                .putInt(KEY_USED_SECONDS, 0)
-                .apply()
+            prefs.edit {
+                putString(KEY_DATE, today)
+                putInt(KEY_USED_SECONDS, 0)
+            }
             0
         }
         return AppTimerState(
@@ -64,11 +65,11 @@ class AppTimerStore(
         val current = ensureCurrentDay(today)
         val updated = current.copy(limitMinutes = safeMinutes, dateKey = today)
         unsavedTicks = 0
-        prefs.edit()
-            .putInt(KEY_LIMIT_MINUTES, safeMinutes)
-            .putString(KEY_DATE, today)
-            .putInt(KEY_USED_SECONDS, updated.usedSecondsToday)
-            .apply()
+        prefs.edit {
+            putInt(KEY_LIMIT_MINUTES, safeMinutes)
+            putString(KEY_DATE, today)
+            putInt(KEY_USED_SECONDS, updated.usedSecondsToday)
+        }
         _state.value = updated
     }
 
@@ -76,10 +77,10 @@ class AppTimerStore(
         val today = todayKeyProvider()
         val updated = _state.value.copy(usedSecondsToday = 0, dateKey = today)
         unsavedTicks = 0
-        prefs.edit()
-            .putString(KEY_DATE, today)
-            .putInt(KEY_USED_SECONDS, 0)
-            .apply()
+        prefs.edit {
+            putString(KEY_DATE, today)
+            putInt(KEY_USED_SECONDS, 0)
+        }
         _state.value = updated
     }
 
@@ -115,20 +116,20 @@ class AppTimerStore(
         if (current.dateKey == today) return current
         val rolled = current.copy(usedSecondsToday = 0, dateKey = today)
         unsavedTicks = 0
-        prefs.edit()
-            .putString(KEY_DATE, today)
-            .putInt(KEY_USED_SECONDS, 0)
-            .apply()
+        prefs.edit {
+            putString(KEY_DATE, today)
+            putInt(KEY_USED_SECONDS, 0)
+        }
         _state.value = rolled
         return rolled
     }
 
     private fun persistUsage(state: AppTimerState) {
         unsavedTicks = 0
-        prefs.edit()
-            .putString(KEY_DATE, state.dateKey)
-            .putInt(KEY_USED_SECONDS, state.usedSecondsToday)
-            .apply()
+        prefs.edit {
+            putString(KEY_DATE, state.dateKey)
+            putInt(KEY_USED_SECONDS, state.usedSecondsToday)
+        }
     }
 
     companion object {

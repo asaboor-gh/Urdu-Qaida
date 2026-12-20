@@ -8,28 +8,28 @@ object QaidaExtraContent {
             alifWordUrdu = "بابا", alifWordTts = "بابا", alifWordRoman = "Baba", alifMeaning = "Father",
             wawWordUrdu = "بوتل", wawWordTts = "بوتَل", wawWordRoman = "Botal", wawMeaning = "Bottle",
             chotiYayWordUrdu = "بیج", chotiYayWordTts = "بیج", chotiYayWordRoman = "Beej", chotiYayMeaning = "Seed",
-            bariYayWordUrdu = "بیر", bariYayWordTts = "بَیر", bariYayWordRoman = "Bair", bariYayMeaning = "Berry"
+            bariYayWordUrdu = "بیر", bariYayWordTts = "بیر", bariYayWordRoman = "Ber", bariYayMeaning = "Berry"
         ),
         LongVowelBaseLetter(
             char = "پ", nameUrdu = "پے", romanStem = "p",
             alifWordUrdu = "پانی", alifWordTts = "پانی", alifWordRoman = "Paani", alifMeaning = "Water",
             wawWordUrdu = "پودا", wawWordTts = "پودا", wawWordRoman = "Pauda", wawMeaning = "Plant",
             chotiYayWordUrdu = "پیلا", chotiYayWordTts = "پیلا", chotiYayWordRoman = "Peela", chotiYayMeaning = "Yellow",
-            bariYayWordUrdu = "پیٹ", bariYayWordTts = "پَیٹ", bariYayWordRoman = "Pait", bariYayMeaning = "Belly"
+            bariYayWordUrdu = "پیٹ", bariYayWordTts = "پیٹ", bariYayWordRoman = "Pet", bariYayMeaning = "Belly"
         ),
         LongVowelBaseLetter(
             char = "ت", nameUrdu = "تے", romanStem = "t",
             alifWordUrdu = "تارا", alifWordTts = "تارا", alifWordRoman = "Taara", alifMeaning = "Star",
             wawWordUrdu = "تولا", wawWordTts = "تولا", wawWordRoman = "Tola", wawMeaning = "Weighed",
             chotiYayWordUrdu = "تیر", chotiYayWordTts = "تیر", chotiYayWordRoman = "Teer", chotiYayMeaning = "Arrow",
-            bariYayWordUrdu = "تیل", bariYayWordTts = "تَیل", bariYayWordRoman = "Tail", bariYayMeaning = "Oil"
+            bariYayWordUrdu = "تیل", bariYayWordTts = "تیل", bariYayWordRoman = "Tel", bariYayMeaning = "Oil"
         ),
         LongVowelBaseLetter(
             char = "ج", nameUrdu = "جیم", romanStem = "j",
             alifWordUrdu = "جال", alifWordTts = "جال", alifWordRoman = "Jaal", alifMeaning = "Net",
             wawWordUrdu = "جوتا", wawWordTts = "جُوتا", wawWordRoman = "Joota", wawMeaning = "Shoe",
             chotiYayWordUrdu = "جیت", chotiYayWordTts = "جیت", chotiYayWordRoman = "Jeet", chotiYayMeaning = "Victory",
-            bariYayWordUrdu = "جیب", bariYayWordTts = "جَیب", bariYayWordRoman = "Jaib", bariYayMeaning = "Pocket"
+            bariYayWordUrdu = "جیب", bariYayWordTts = "جیب", bariYayWordRoman = "Jeb", bariYayMeaning = "Pocket"
         ),
         LongVowelBaseLetter(
             char = "چ", nameUrdu = "چے", romanStem = "ch",
@@ -43,14 +43,14 @@ object QaidaExtraContent {
             alifWordUrdu = "دادا", alifWordTts = "دادا", alifWordRoman = "Dada", alifMeaning = "Grandfather",
             wawWordUrdu = "دوست", wawWordTts = "دوست", wawWordRoman = "Dost", wawMeaning = "Friend",
             chotiYayWordUrdu = "دیوار", chotiYayWordTts = "دِیوار", chotiYayWordRoman = "Deewar", chotiYayMeaning = "Wall",
-            bariYayWordUrdu = "دیر", bariYayWordTts = "دَیر", bariYayWordRoman = "Dair", bariYayMeaning = "Late"
+            bariYayWordUrdu = "دیر", bariYayWordTts = "دیر", bariYayWordRoman = "Der", bariYayMeaning = "Late"
         ),
         LongVowelBaseLetter(
             char = "ر", nameUrdu = "رے", romanStem = "r",
             alifWordUrdu = "رات", alifWordTts = "رات", alifWordRoman = "Raat", alifMeaning = "Night",
             wawWordUrdu = "روٹی", wawWordTts = "روٹی", wawWordRoman = "Roti", wawMeaning = "Bread",
             chotiYayWordUrdu = "ریچھ", chotiYayWordTts = "ریچھ", chotiYayWordRoman = "Reechh", chotiYayMeaning = "Bear",
-            bariYayWordUrdu = "ریت", bariYayWordTts = "رَیت", bariYayWordRoman = "Rait", bariYayMeaning = "Sand"
+            bariYayWordUrdu = "ریت", bariYayWordTts = "ریت", bariYayWordRoman = "Ret", bariYayMeaning = "Sand"
         ),
         LongVowelBaseLetter(
             char = "س", nameUrdu = "سین", romanStem = "s",
@@ -64,38 +64,38 @@ object QaidaExtraContent {
             alifWordUrdu = "کار", alifWordTts = "کار", alifWordRoman = "Car", alifMeaning = "Car",
             wawWordUrdu = "کوئل", wawWordTts = "کوئل", wawWordRoman = "Koyal", wawMeaning = "Cuckoo",
             chotiYayWordUrdu = "کیل", chotiYayWordTts = "کیل", chotiYayWordRoman = "Keel", chotiYayMeaning = "Nail",
-            bariYayWordUrdu = "کھیل", bariYayWordTts = "کھَیل", bariYayWordRoman = "Khail", bariYayMeaning = "Game"
+            bariYayWordUrdu = "کھیل", bariYayWordTts = "کھیل", bariYayWordRoman = "Khel", bariYayMeaning = "Game"
         ),
         LongVowelBaseLetter(
             char = "گ", nameUrdu = "گاف", romanStem = "g",
             alifWordUrdu = "گاجر", alifWordTts = "گاجَر", alifWordRoman = "Gaajar", alifMeaning = "Carrot",
             wawWordUrdu = "گول", wawWordTts = "گول", wawWordRoman = "Gol", wawMeaning = "Round",
             chotiYayWordUrdu = "گیت", chotiYayWordTts = "گیت", chotiYayWordRoman = "Geet", chotiYayMeaning = "Song",
-            bariYayWordUrdu = "گیند", bariYayWordTts = "گَیند", bariYayWordRoman = "Gaind", bariYayMeaning = "Ball"
+            bariYayWordUrdu = "گیند", bariYayWordTts = "گیند", bariYayWordRoman = "Gend", bariYayMeaning = "Ball"
         ),
         LongVowelBaseLetter(
             char = "ل", nameUrdu = "لام", romanStem = "l",
             alifWordUrdu = "لال", alifWordTts = "لال", alifWordRoman = "Laal", alifMeaning = "Red",
             wawWordUrdu = "لوہا", wawWordTts = "لوہا", wawWordRoman = "Loha", wawMeaning = "Iron",
             chotiYayWordUrdu = "لیموں", chotiYayWordTts = "لیموں", chotiYayWordRoman = "Leemoo", chotiYayMeaning = "Lemon",
-            bariYayWordUrdu = "لیٹ", bariYayWordTts = "لَیٹ", bariYayWordRoman = "Lait", bariYayMeaning = "Lie down"
+            bariYayWordUrdu = "لیٹ", bariYayWordTts = "لیٹ", bariYayWordRoman = "Let", bariYayMeaning = "Lie down"
         ),
         LongVowelBaseLetter(
             char = "م", nameUrdu = "میم", romanStem = "m",
             alifWordUrdu = "مالا", alifWordTts = "مالا", alifWordRoman = "Maala", alifMeaning = "Garland",
             wawWordUrdu = "مور", wawWordTts = "مور", wawWordRoman = "Mor", wawMeaning = "Peacock",
             chotiYayWordUrdu = "میٹھا", chotiYayWordTts = "میٹھا", chotiYayWordRoman = "Meetha", chotiYayMeaning = "Sweet",
-            bariYayWordUrdu = "میز", bariYayWordTts = "مَیز", bariYayWordRoman = "Mez", bariYayMeaning = "Table"
+            bariYayWordUrdu = "میز", bariYayWordTts = "میز", bariYayWordRoman = "Mez", bariYayMeaning = "Table"
         ),
         LongVowelBaseLetter(
             char = "ن", nameUrdu = "نون", romanStem = "n",
             alifWordUrdu = "ناشپاتی", alifWordTts = "ناشپاتی", alifWordRoman = "Naashpaati", alifMeaning = "Pear",
             wawWordUrdu = "نوٹ", wawWordTts = "نوٹ", wawWordRoman = "Note", wawMeaning = "Note",
             chotiYayWordUrdu = "نیلا", chotiYayWordTts = "نیلا", chotiYayWordRoman = "Neela", chotiYayMeaning = "Blue",
-            bariYayWordUrdu = "نیک", bariYayWordTts = "نَیک", bariYayWordRoman = "Naik", bariYayMeaning = "Good"
+            bariYayWordUrdu = "نیک", bariYayWordTts = "نیک", bariYayWordRoman = "Nek", bariYayMeaning = "Good"
         ),
         LongVowelBaseLetter(
-            char = "ہ", nameUrdu = "چھوٹی ہ", romanStem = "h",
+            char = "ہ", nameUrdu = "چھوٹی ہے", romanStem = "h",
             alifWordUrdu = "ہاتھی", alifWordTts = "ہاتھی", alifWordRoman = "Haathi", alifMeaning = "Elephant",
             wawWordUrdu = "ہونٹ", wawWordTts = "ہونٹ", wawWordRoman = "Hont", wawMeaning = "Lip",
             chotiYayWordUrdu = "ہیرا", chotiYayWordTts = "ہیرا", chotiYayWordRoman = "Heera", chotiYayMeaning = "Diamond",
@@ -148,7 +148,7 @@ object QaidaExtraContent {
             romanForTts = "Daa-ira",
             english = "Circle",
             hintUrdu = "کوئی کونا نہیں — بالکل گول",
-            ttsHintUrdu = "کوئی کونا نہیں، بالکُل گول",
+            ttsHintUrdu = "کوئی کونا نہیں، بِلکُل گول",
             colorHex = 0xFFE53935
         ),
         UrduShapeItem(
@@ -269,7 +269,7 @@ object QaidaExtraContent {
                 StoryLine("منہ کھلا تو اس کی ہڈی پانی میں گر گئی۔", "مُوں کھُلا تو اُس کی ہَڈّی پانی میں گِر گَئی۔", "Moonh khula to us ki haddi paani mein gir gayi.")
             ),
             moralUrdu = "لالچ بری بلا ہے، اپنے حصے پر خوش رہنا چاہیے۔",
-            moralTtsUrdu = "لالَچ بُری بَلا ہے، اَپنے حِصّے پَر خُوش رَہنا چاہِیے۔",
+            moralTtsUrdu = "لالَچ بُری بَلا ہے، اَپنے حِصّے پَر خوش رَہنا چاہِیے۔",
             moralRomanForTts = "Lalach buri bala hai, apnay hissay par khush rehna chahiye.",
             question = StoryQuestion(
                 promptUrdu = "لالچی کتے نے پانی میں کیا دیکھا؟",
@@ -357,7 +357,7 @@ object QaidaExtraContent {
                 StoryLine("بلال ایک بہت اچھا اور سچا لڑکا تھا۔", "بِلال ایک بَہُت اَچّھا اَور سَچّا لَڑکا تھا۔", "Bilal aik bohat acha aur sacha larka tha."),
                 StoryLine("ایک دن اس سے گھر میں گلاس ٹوٹ گیا۔", "ایک دِن اُس سے گھَر میں گِلاس ٹوٹ گَیا۔", "Aik din us se ghar mein glass toot gaya."),
                 StoryLine("اس نے ڈر کر جھوٹ نہ بولا اور سچ بتا دیا۔", "اُس نے ڈَر کَر جھوٹ نَہ بولا اَور سَچ بَتا دِیا۔", "Us ne dar kar jhoot na bola aur sach bata diya."),
-                StoryLine("امی جان سچ سن کر بہت خوش ہوئیں۔", "اَمّی جان سَچ سُن کَر بَہُت خُوش ہُوئیں۔", "Ammi jaan sach sun kar bohat khush huein."),
+                StoryLine("امی جان سچ سن کر بہت خوش ہوئیں۔", "اَمّی جان سَچ سُن کَر بَہُت خوش ہُوئیں۔", "Ammi jaan sach sun kar bohat khush huein."),
                 StoryLine("انہوں نے بلال کو شاباش دی اور پیار کیا۔", "اُنہوں نے بِلال کو شاباش دی اَور پیار کِیا۔", "Unhon ne Bilal ko shabash di aur pyaar kiya.")
             ),
             moralUrdu = "ہمیشہ سچ بولنا چاہیے، سچ بولنے والے کی سب عزت کرتے ہیں۔",

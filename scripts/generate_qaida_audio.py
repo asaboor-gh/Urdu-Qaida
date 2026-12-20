@@ -223,40 +223,51 @@ def clean_tts_pcm(pcm: bytes, sample_rate: int) -> tuple[bytes, bool]:
     n = len(samples)
     trimmed_burst = False
 
-    # Inspect the last 0.65s in 15ms frames for trailing EOS clipping/static bursts.
+    # Inspect the trailing window in 15ms frames for genuine EOS broadband static bursts.
     frame_len = max(1, int(sample_rate * 0.015))
-    tail_samples = min(int(sample_rate * 0.65), int(n * 0.40))
-    if tail_samples >= frame_len * 3 and n >= int(sample_rate * 0.25):
+    tail_frac = 0.55 if n < int(sample_rate * 0.50) else 0.40
+    tail_samples = min(int(sample_rate * 0.65), int(n * tail_frac))
+    if tail_samples >= frame_len * 3 and n >= int(sample_rate * 0.12):
         start_idx = n - tail_samples
         frames = []
         for pos in range(start_idx, n, frame_len):
             end = min(n, pos + frame_len)
             seg = samples[pos:end]
             seg_len = len(seg)
-            if seg_len < 8:
+            if seg_len < 12:
                 continue
             sq_sum = 0
             clipped = 0
+            peak = 0
             crossings = 0
             prev = seg[0]
             for s in seg:
+                a = abs(s)
                 sq_sum += s * s
-                if s >= 30000 or s <= -30000:
+                if a >= 29000:
                     clipped += 1
+                if a > peak:
+                    peak = a
                 if (prev >= 0) != (s >= 0):
                     crossings += 1
                 prev = s
             rms = math.sqrt(sq_sum / seg_len)
             zcr = crossings / max(1, seg_len - 1)
-            is_glitch = (clipped >= 3) or (rms >= 13500.0 and zcr >= 0.30)
-            frames.append((pos, rms, is_glitch))
+            # Broadband static burst signature: requires high-frequency noise (zcr) alongside
+            # heavy clipping or high loudness so pure vowels and quiet fricatives (س/ث/ش) never match.
+            is_glitch = (
+                (clipped >= 6 and zcr >= 0.18)
+                or (rms >= 8500.0 and zcr >= 0.25 and peak >= 20000)
+                or (rms >= 12000.0 and zcr >= 0.22)
+            )
+            frames.append((pos, rms, clipped, is_glitch))
 
-        # Walk backwards from EOF: a trailing static burst can contain brief 15-45ms
-        # amplitude dips, so only stop once we see >= 60ms (4 frames) of clean speech.
+        # Walk backwards from EOF: a trailing static burst can contain brief amplitude dips,
+        # so stop only once we see >= 60ms (4 frames) of clean speech.
         glitch_start_fi = None
         clean_speech_run = 0
         for fi in range(len(frames) - 1, -1, -1):
-            _, rms, is_glitch = frames[fi]
+            _, rms, _, is_glitch = frames[fi]
             if is_glitch:
                 glitch_start_fi = fi
                 clean_speech_run = 0
@@ -268,21 +279,37 @@ def clean_tts_pcm(pcm: bytes, sample_rate: int) -> tuple[bytes, bool]:
                 clean_speech_run = 0
 
         if glitch_start_fi is not None:
-            # Step back to the quiet valley immediately before the static burst (up to ~150ms)
-            cut_fi = glitch_start_fi
-            best_rms = frames[cut_fi][1]
-            for back in range(1, min(11, glitch_start_fi + 1)):
-                cand_rms = frames[glitch_start_fi - back][1]
-                if cand_rms < best_rms:
-                    best_rms = cand_rms
-                    cut_fi = glitch_start_fi - back
-                if cand_rms < 450.0:
-                    break
-            cut_sample = frames[cut_fi][0]
-            if cut_sample >= int(sample_rate * 0.15):
-                del samples[cut_sample:]
-                n = len(samples)
-                trimmed_burst = True
+            burst_frames = [f for f in frames[glitch_start_fi:] if f[3]]
+            max_burst_rms = max(f[1] for f in burst_frames)
+            max_burst_clip = max(f[2] for f in burst_frames)
+            pre_slice = frames[max(0, glitch_start_fi - 4) : glitch_start_fi]
+            if pre_slice:
+                min_pre_rms = min(f[1] for f in pre_slice)
+                has_sharp_onset = (
+                    (min_pre_rms < 1200.0 and max_burst_rms >= min_pre_rms * 2.5)
+                    or (max_burst_rms >= min_pre_rms * 2.8)
+                )
+            else:
+                has_sharp_onset = False
+            has_heavy_clipping = (max_burst_clip >= 15) or (len(burst_frames) >= 2 and max_burst_clip >= 8)
+
+            if has_sharp_onset or has_heavy_clipping:
+                # Step back only across the immediate quiet valley right before the burst (up to ~60ms),
+                # never stepping backwards into voiced speech (>= 1200 RMS).
+                cut_fi = glitch_start_fi
+                best_rms = frames[cut_fi][1]
+                for back in range(1, min(5, glitch_start_fi + 1)):
+                    cand_rms = frames[glitch_start_fi - back][1]
+                    if cand_rms < best_rms and cand_rms < 1200.0:
+                        best_rms = cand_rms
+                        cut_fi = glitch_start_fi - back
+                    if cand_rms < 400.0:
+                        break
+                cut_sample = frames[cut_fi][0]
+                if cut_sample >= int(sample_rate * 0.08):
+                    del samples[cut_sample:]
+                    n = len(samples)
+                    trimmed_burst = True
 
     # Apply 5ms cosine fade-in and 15ms cosine fade-out to prevent edge pops/clicks.
     fade_in = min(int(sample_rate * 0.005), n // 4)
@@ -766,6 +793,48 @@ def find_existing_clip(out_dir: Path, clip_hash: str) -> Path | None:
     return None
 
 
+def clip_has_abrupt_ending(clip_path: Path, clip_hash: str) -> bool:
+    """Detect clips whose final word/consonant was cut off abruptly by an older trimmer."""
+    # Known legacy over-trimmed 'ثَ، بَحث' clip (lost its soft final '-s' fricative)
+    if clip_hash.lower().startswith("2d6f921376") and clip_path.stat().st_size == 6170:
+        return True
+    if not shutil.which("ffmpeg"):
+        return False
+    try:
+        import array
+        import math
+
+        res = subprocess.run(
+            [
+                "ffmpeg", "-v", "error", "-i", str(clip_path),
+                "-f", "s16le", "-acodec", "pcm_s16le", "-ar", "24000", "-ac", "1", "pipe:1",
+            ],
+            capture_output=True,
+            check=True,
+        )
+        samples = array.array("h")
+        samples.frombytes(res.stdout[: len(res.stdout) & ~1])
+        if sys.byteorder != "little":
+            samples.byteswap()
+        n = len(samples)
+        f15 = int(24000 * 0.015)
+        if n < f15 * 4:
+            return False
+
+        def frame_rms(start: int, end: int) -> float:
+            seg = samples[max(0, start) : max(0, end)]
+            if not seg:
+                return 0.0
+            return math.sqrt(sum(s * s for s in seg) / len(seg))
+
+        r1 = frame_rms(n - f15, n)
+        r2 = frame_rms(n - 2 * f15, n - f15)
+        r3 = frame_rms(n - 3 * f15, n - 2 * f15)
+        return r2 >= 2400 or (r3 >= 3000 and r2 >= 1800) or r1 >= 1500
+    except Exception:
+        return False
+
+
 def refresh_manifest_via_gradle() -> bool:
     gradlew = ROOT / ("gradlew.bat" if os.name == "nt" else "gradlew")
     if not gradlew.exists():
@@ -799,12 +868,16 @@ def main() -> int:
                         help="Output format (m4a = AAC 32kbps, universal on Android 7+; ogg = Opus 24kbps)")
     parser.add_argument("--category", action="append", default=None,
                         help="Only generate matching category (repeatable, e.g. --category praise --category letters)")
+    parser.add_argument("--hash", action="append", dest="hashes", default=None,
+                        help="Only generate clips matching hash prefix (repeatable)")
     parser.add_argument("--limit", type=int, default=0,
                         help="Max number of NEW clips to generate in this run (0 = all)")
     parser.add_argument("--delay", type=float, default=0.5,
                         help="Seconds to pause between synchronous API calls to stay polite with rate limits")
     parser.add_argument("--force", action="store_true",
                         help="Re-generate clips even if an audio file already exists for that hash")
+    parser.add_argument("--recheck-clipped", action="store_true",
+                        help="Also queue existing clips whose waveform ends abruptly (old over-trimming)")
     parser.add_argument("--refresh", action="store_true",
                         help="Re-export scripts/qaida_audio_manifest.json from the app curriculum via Gradle first")
     parser.add_argument("--prune", action="store_true",
@@ -861,12 +934,19 @@ def main() -> int:
     if args.category:
         wanted = set(args.category)
         entries = [e for e in entries if e.get("category") in wanted]
+    if args.hashes:
+        prefixes = tuple(h.lower() for h in args.hashes)
+        entries = [e for e in entries if e.get("hash", "").lower().startswith(prefixes)]
 
     pending = []
     skipped = 0
+    recheck_queued = 0
     for entry in entries:
         out_path = args.out / f"{entry['hash']}.{args.format}"
         existing = None if args.force else find_existing_clip(args.out, entry["hash"])
+        if existing is not None and args.recheck_clipped and clip_has_abrupt_ending(existing, entry["hash"]):
+            recheck_queued += 1
+            existing = None
         if existing is not None:
             skipped += 1
         else:
@@ -877,6 +957,8 @@ def main() -> int:
 
     print(f"Manifest entries selected: {len(entries)}")
     print(f"Already generated (skipped): {skipped}")
+    if args.recheck_clipped:
+        print(f"Re-queued from abrupt-tail scan: {recheck_queued}")
     mode_label = "BATCH API (50% cost)" if (args.batch or args.batch_resume is not None) else "sync"
     print(f"To generate now: {len(pending)}  (mode={mode_label}, model={args.model}, voice={args.voice}, format={args.format})")
     print(f"Output directory: {args.out}")

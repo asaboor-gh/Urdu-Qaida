@@ -507,7 +507,7 @@ object QaidaRepository {
             medialForm = "\u200Dس\u200D",
             finalForm = "\u200Dس",
             words = listOf(
-                QaidaWord("سیب", "Saib", "Apple", "🍎", ttsUrdu = "سیب"),
+                QaidaWord("سیب", "Seb", "Apple", "🍎", ttsUrdu = "سیب"),
                 QaidaWord("سورج", "Soo-raj", "Sun", "☀️", ttsUrdu = "سُورَج"),
                 QaidaWord("سائیکل", "Sai-kal", "Bicycle", "🚲", ttsUrdu = "سائیکَل")
             ),
@@ -600,7 +600,7 @@ object QaidaRepository {
             id = "toay",
             char = "ط",
             nameUrdu = "طوئے",
-            ttsNameUrdu = "طَوئے",
+            ttsNameUrdu = "طوئے",
             nameRomanForTts = "Toay",
             phonicSoundForTts = "Toa",
             ttsPhonicUrdu = "طَ",
@@ -626,7 +626,7 @@ object QaidaRepository {
             id = "zoay",
             char = "ظ",
             nameUrdu = "ظوئے",
-            ttsNameUrdu = "ظَوئے",
+            ttsNameUrdu = "ظوئے",
             nameRomanForTts = "Zoay",
             phonicSoundForTts = "Zoa",
             ttsPhonicUrdu = "ظَ",
@@ -1160,7 +1160,7 @@ object QaidaRepository {
         JorhTorhPuzzle(
             id = "seb",
             wordUrdu = "سیب",
-            wordRomanForTts = "Saib",
+            wordRomanForTts = "Seb",
             english = "Apple",
             emoji = "🍎",
             letters = listOf("س", "ی", "ب"),
@@ -1807,7 +1807,7 @@ object QaidaRepository {
             emoji = "🌼",
             lessonNoteUrdu = "گھر آنے والے مہمان کا مسکرا کر استقبال کریں۔",
             colorHex = 0xFF00ACC1,
-            ttsUrdu = "خُوش آمَدید"
+            ttsUrdu = "خوش آمَدید"
         ),
         AdabItem(
             id = "subah_bakhair",

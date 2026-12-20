@@ -335,7 +335,7 @@ object UrduPronunciationHelper {
         "استاد" to "اُستاد",
         "پڑھاتے" to "پَڑھاتے",
         "کاپی" to "کاپی",
-        "خوش" to "خُوش",
+        "خوش" to "خوش",
         "لکھتے" to "لِکھتے",
         "بارش" to "بارِش",
         "ہرے" to "ہَرے",
@@ -602,7 +602,7 @@ object UrduPronunciationHelper {
         "ستارہ" to "si-taa-ra",
         "ہلال" to "hi-laal",
         "دل" to "dil",
-        "سیب" to "saib",
+        "سیب" to "seb",
         "ستارے" to "sitaaray",
         "تتلیاں" to "titliyaan",
         "غبارے" to "ghubaaray",
@@ -695,7 +695,7 @@ object UrduPronunciationHelper {
         "لڑکا" to "لَڑکا",
         "لڑکی" to "لَڑکی",
         "بہن" to "بَہَن",
-        "خوش" to "خُوش",
+        "خوش" to "خوش",
         "اداس" to "اُداس",
         "سست" to "سُست",
         "اندر" to "اَندَر",
@@ -775,7 +775,7 @@ object UrduPronunciationHelper {
         "دیوار" to "دِیوار",
         "چوزہ" to "چُوزہ",
         "چینی" to "چِینی",
-        "ہوا" to "ہَوا",
+        "ہوا" to "ہوا",
         "ملا" to "مِلا",
         "لیا" to "لِیا",
         "دیا" to "دِیا",
@@ -796,7 +796,6 @@ object UrduPronunciationHelper {
         "منہ" to "مُوں",
         "مُنہ" to "مُوں",
         "مُوں" to "مُوں",
-        "سیب" to "سَیب",
         "اللہ" to "اَللّٰہ"
     )
 
@@ -866,11 +865,29 @@ object UrduPronunciationHelper {
         )
         return wordRegex.replace(cleaned) { match ->
             val word = match.value
-            ttsOnlyOverrides[word]
-                ?: vocalizedWordMap[word]
-                ?: displayAerabOverrides[word]
-                ?: word
+            val before = cleaned.substring(0, match.range.first)
+            val after = cleaned.substring(match.range.last + 1)
+            when {
+                word == "نو" && before.trimEnd().endsWith("واؤ") -> "نو"
+                word == "ہوا" -> resolveContextualHawa(before, after, useHuaFallback = false)
+                else -> ttsOnlyOverrides[word]
+                    ?: vocalizedWordMap[word]
+                    ?: displayAerabOverrides[word]
+                    ?: word
+            }
         }.trim()
+    }
+
+    private fun resolveContextualHawa(before: String, after: String, useHuaFallback: Boolean): String {
+        val prevWord = before.trimEnd().substringAfterLast(' ')
+        val nextWord = after.trimStart().trimStart('،', '۔', '!', '؟').substringBefore(' ')
+        val isWindContext = nextWord in setOf("میں", "چل", "چلی", "چلتی", "چلتا", "کی", "کا", "سے", "تھی", "بہہ") ||
+            prevWord in setOf("تازہ", "ٹھنڈی", "گَرم", "گرم", "تیز", "صُبح", "صبح")
+        return when {
+            isWindContext -> "ہَوا"
+            useHuaFallback -> "ہوا"
+            else -> "ہوا"
+        }
     }
 
     /**
@@ -881,10 +898,16 @@ object UrduPronunciationHelper {
         if (!showAerab || input.isEmpty()) return input
         return wordRegex.replace(input) { match ->
             val word = match.value
+            val before = input.substring(0, match.range.first)
+            val after = input.substring(match.range.last + 1)
             if (word == "منہ" || word == "مُنہ" || word == "مُوں") {
                 "مُنہ"
             } else if (word == "اللہ") {
                 "اللہ"
+            } else if (word == "نو" && before.trimEnd().endsWith("واؤ")) {
+                "نو"
+            } else if (word == "ہوا") {
+                resolveContextualHawa(before, after, useHuaFallback = true)
             } else if (containsAerab(word)) {
                 word
             } else {

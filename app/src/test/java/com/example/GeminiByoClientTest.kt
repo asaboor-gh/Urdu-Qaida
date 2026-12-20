@@ -325,6 +325,38 @@ class GeminiByoClientTest {
     }
 
     @Test
+    fun `cleanTtsPcm preserves stressed vowels and trailing fricative consonants`() {
+        val sr = 24000
+        // Simulate a short stressed syllable ("bahs"): 0.25s bright vowel (~30200 peak, low ZCR)
+        // followed by 0.16s soft fricative /s/ (low RMS ~1800, high ZCR ~0.36).
+        val vowelSamples = (sr * 0.25).toInt()
+        val fricSamples = (sr * 0.16).toInt()
+        val total = vowelSamples + fricSamples
+        val pcm = ByteArray(total * 2)
+
+        fun writeSample(idx: Int, value: Int) {
+            val v = value.coerceIn(-32768, 32767)
+            pcm[idx * 2] = (v and 0xFF).toByte()
+            pcm[idx * 2 + 1] = ((v ushr 8) and 0xFF).toByte()
+        }
+
+        for (i in 0 until vowelSamples) {
+            val s = (kotlin.math.sin(2.0 * Math.PI * 280.0 * i / sr) * 30500.0).toInt()
+            writeSample(i, s)
+        }
+        var rng = 12345
+        for (i in vowelSamples until total) {
+            rng = (rng * 1103515245 + 12345) and 0x7FFFFFFF
+            val sign = if (i % 2 == 0) 1 else -1
+            val s = sign * (1200 + (rng % 1000))
+            writeSample(i, s)
+        }
+
+        val cleaned = GeminiByoClient.cleanTtsPcm(pcm, sr)
+        assertEquals("Fricative tail must not be trimmed", total, cleaned.size / 2)
+    }
+
+    @Test
     fun `urdu vocalizer applies overrides before punctuation and preserves display text`() {
         val u = com.example.audio.UrduPronunciationHelper
         // Sentence-final Urdu full stop (۔) must not block vocalization lookup
@@ -332,14 +364,21 @@ class GeminiByoClientTest {
         assertEquals("میں روزانہ کِتاب پَڑھتا ہُوں۔", u.vocalizeForTts("میں روزانہ کتاب پڑھتا ہوں۔"))
         assertEquals("گَرمی میں ٹھَنڈا پانی پِیو۔", u.vocalizeForTts("گرمی میں ٹھنڈا پانی پیو۔"))
         // Comma (،) must not block lookup either
-        assertEquals("سَیب، اَنار", u.vocalizeForTts("سیب، انار"))
+        assertEquals("سیب، اَنار", u.vocalizeForTts("سیب، انار"))
         // TTS-only overrides keep display orthography pure
         assertEquals("اَللّٰہ", u.vocalizeForTts("اللہ"))
         assertEquals("اللہ", u.displayWithAerab("اللہ", true))
-        assertEquals("سَیب", u.vocalizeForTts("سیب"))
+        assertEquals("سیب", u.vocalizeForTts("سیب"))
         assertEquals("سیب", u.displayWithAerab("سیب", true))
         assertEquals("مُوں", u.vocalizeForTts("مُوں"))
         assertEquals("مُنہ", u.displayWithAerab("مُوں", true))
+        // Long-vowel 'واؤ نو' must stay 'نو' (no) rather than numeral 'نَو' (nau)
+        assertEquals("نون واؤ نو، نوٹ", u.vocalizeForTts("نون واؤ نو، نوٹ"))
+        assertEquals("نَو", u.vocalizeForTts("نو"))
+        // Silent-waw خوش must not get pesh (خُوش), and ہوا only gets zabar in wind context
+        assertEquals("خوش", u.vocalizeForTts("خوش"))
+        assertEquals("وہ خوش ہوا", u.vocalizeForTts("وہ خوش ہوا"))
+        assertEquals("لال غُبارہ ہَوا میں اُونچا اُڑ گَیا۔", u.vocalizeForTts("لال غبارہ ہوا میں اونچا اڑ گیا۔"))
         // Prevent confusing homograph misreads on AI-generated & chat words and normalize Arabic Kaf/Yeh
         assertEquals("بَبلی طوطا", u.vocalizeForTts("ببلی طوطا"))
         assertEquals("بُلبُل", u.vocalizeForTts("بلبل"))

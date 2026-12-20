@@ -46,7 +46,7 @@ object QaidaSyllabusContent {
         WordPairItem("mt_garam", WordPairType.MUTAZAD, "گرم", "ٹھنڈا", "گَرم", "ٹھَنڈا", "Garam - Thanda", "🔥"),
         WordPairItem("mt_naya", WordPairType.MUTAZAD, "نیا", "پرانا", "نَیا", "پُرانا", "Naya - Purana", "✨"),
         WordPairItem("mt_achha", WordPairType.MUTAZAD, "اچھا", "برا", "اَچّھا", "بُرا", "Achha - Bura", "😊"),
-        WordPairItem("mt_khush", WordPairType.MUTAZAD, "خوش", "اداس", "خُوش", "اُداس", "Khush - Udaas", "😄"),
+        WordPairItem("mt_khush", WordPairType.MUTAZAD, "خوش", "اداس", "خوش", "اُداس", "Khush - Udaas", "😄"),
         WordPairItem("mt_halka", WordPairType.MUTAZAD, "ہلکا", "بھاری", "ہَلکا", "بھاری", "Halka - Bhaari", "🪶"),
         WordPairItem("mt_tez", WordPairType.MUTAZAD, "تیز", "سست", "تیز", "سُست", "Tez - Sust", "🐇"),
         WordPairItem("mt_andar", WordPairType.MUTAZAD, "اندر", "باہر", "اَندَر", "باہَر", "Andar - Baahar", "🚪")

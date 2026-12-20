@@ -1388,13 +1388,15 @@ class GeminiByoClient {
 
             var sampleCount = evenLen / 2
             val frameLen = (sampleRateHz * 0.015).toInt().coerceAtLeast(1)
-            val tailSamples = minOf((sampleRateHz * 0.65).toInt(), (sampleCount * maxTrimFraction).toInt())
+            val effectiveMaxTrim = if (sampleCount < (sampleRateHz * 0.50).toInt()) maxOf(maxTrimFraction, 0.55) else maxTrimFraction
+            val tailSamples = minOf((sampleRateHz * 0.65).toInt(), (sampleCount * effectiveMaxTrim).toInt())
 
-            if (tailSamples >= frameLen * 3 && sampleCount >= (sampleRateHz * 0.12).toInt()) {
+            if (tailSamples >= frameLen * 3 && sampleCount >= (sampleRateHz * 0.10).toInt()) {
                 val startSample = (sampleCount - tailSamples).coerceAtLeast(0)
                 val frameCount = (sampleCount - startSample + frameLen - 1) / frameLen
                 val framePos = IntArray(frameCount)
                 val frameRms = DoubleArray(frameCount)
+                val frameClipped = IntArray(frameCount)
                 val frameGlitch = BooleanArray(frameCount)
                 var validFrames = 0
 
@@ -1402,15 +1404,18 @@ class GeminiByoClient {
                 while (pos < sampleCount && validFrames < frameCount) {
                     val end = minOf(sampleCount, pos + frameLen)
                     val len = end - pos
-                    if (len < 8) break
+                    if (len < 12) break
                     var sqSum = 0.0
                     var clipped = 0
+                    var peak = 0
                     var crossings = 0
                     var prev = readPcm16Le(pcmBytes, pos)
                     for (i in pos until end) {
                         val s = readPcm16Le(pcmBytes, i)
+                        val absVal = kotlin.math.abs(s)
                         sqSum += s.toDouble() * s.toDouble()
-                        if (s >= 30000 || s <= -30000) clipped++
+                        if (absVal >= 29000) clipped++
+                        if (absVal > peak) peak = absVal
                         if ((prev >= 0) != (s >= 0)) crossings++
                         prev = s
                     }
@@ -1418,7 +1423,13 @@ class GeminiByoClient {
                     val zcr = crossings.toDouble() / (len - 1).coerceAtLeast(1)
                     framePos[validFrames] = pos
                     frameRms[validFrames] = rms
-                    frameGlitch[validFrames] = (clipped >= 4) || (rms >= 13500.0 && zcr >= 0.30)
+                    frameClipped[validFrames] = clipped
+                    // Require high-frequency noise (zcr) alongside heavy clipping or high RMS so
+                    // clean periodic vowels (low zcr) and soft trailing fricatives (low RMS) stay intact.
+                    frameGlitch[validFrames] =
+                        (clipped >= 6 && zcr >= 0.18) ||
+                            (rms >= 8500.0 && zcr >= 0.25 && peak >= 20000) ||
+                            (rms >= 12000.0 && zcr >= 0.22)
                     validFrames++
                     pos = end
                 }
@@ -1438,20 +1449,70 @@ class GeminiByoClient {
                 }
 
                 if (glitchStartFi >= 0) {
-                    var cutFi = glitchStartFi
-                    var bestRms = frameRms[cutFi]
-                    val maxBack = minOf(10, glitchStartFi)
-                    for (back in 1..maxBack) {
-                        val candRms = frameRms[glitchStartFi - back]
-                        if (candRms < bestRms) {
-                            bestRms = candRms
-                            cutFi = glitchStartFi - back
+                    var maxBurstRms = 0.0
+                    var maxBurstClip = 0
+                    var burstFrames = 0
+                    for (fi in glitchStartFi until validFrames) {
+                        if (frameGlitch[fi]) {
+                            burstFrames++
+                            if (frameRms[fi] > maxBurstRms) maxBurstRms = frameRms[fi]
+                            if (frameClipped[fi] > maxBurstClip) maxBurstClip = frameClipped[fi]
                         }
-                        if (candRms < 450.0) break
                     }
-                    val cutSample = framePos[cutFi]
-                    if (cutSample >= (sampleRateHz * 0.04).toInt()) {
-                        sampleCount = cutSample
+
+                    // Check up to 4 frames before glitchStartFi (including pre-window samples when fi==0)
+                    var hasPreFrame = false
+                    var minPreRms = Double.MAX_VALUE
+                    if (glitchStartFi > 0) {
+                        val preStart = maxOf(0, glitchStartFi - 4)
+                        for (fi in preStart until glitchStartFi) {
+                            hasPreFrame = true
+                            if (frameRms[fi] < minPreRms) minPreRms = frameRms[fi]
+                        }
+                    } else if (startSample >= frameLen) {
+                        var backPos = startSample - frameLen
+                        var checked = 0
+                        while (backPos >= 0 && checked < 4) {
+                            val end = minOf(startSample, backPos + frameLen)
+                            val len = end - backPos
+                            if (len >= 12) {
+                                var sq = 0.0
+                                for (i in backPos until end) {
+                                    val s = readPcm16Le(pcmBytes, i)
+                                    sq += s.toDouble() * s.toDouble()
+                                }
+                                hasPreFrame = true
+                                minPreRms = minOf(minPreRms, kotlin.math.sqrt(sq / len))
+                            }
+                            backPos -= frameLen
+                            checked++
+                        }
+                    }
+
+                    val hasSharpOnset = hasPreFrame && (
+                        (minPreRms < 1200.0 && maxBurstRms >= minPreRms * 2.5) ||
+                            (maxBurstRms >= minPreRms * 2.8)
+                        )
+                    val hasHeavyClipping = (maxBurstClip >= 15) || (burstFrames >= 2 && maxBurstClip >= 8)
+
+                    if (hasSharpOnset || hasHeavyClipping) {
+                        // Step back only across quiet valley frames (< 1200 RMS, max ~60ms),
+                        // never walking backward through voiced speech or consonants.
+                        var cutFi = glitchStartFi
+                        var bestRms = frameRms[cutFi]
+                        val maxBack = minOf(4, glitchStartFi)
+                        for (back in 1..maxBack) {
+                            val candRms = frameRms[glitchStartFi - back]
+                            if (candRms < bestRms && candRms < 1200.0) {
+                                bestRms = candRms
+                                cutFi = glitchStartFi - back
+                            }
+                            if (candRms < 400.0) break
+                        }
+                        val cutSample = framePos[cutFi]
+                        if (cutSample >= (sampleRateHz * 0.08).toInt()) {
+                            sampleCount = cutSample
+                        }
                     }
                 }
             }

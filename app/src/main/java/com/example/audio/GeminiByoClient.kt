@@ -551,12 +551,12 @@ class GeminiByoClient {
         if (cleanKey.isBlank()) return@withContext null
         val avoidHint = avoidWords.takeLast(12).joinToString("، ")
         val prompt = buildString {
-            append("Generate ONE fresh, cheerful, child-safe Urdu Qaida vocabulary word (common noun/object/animal/fruit/nature; avoid ambiguous spellings or tongue-twisters) for kids ages 4 to 10. ")
+            append("Generate ONE fresh, cheerful, child-safe Urdu Qaida vocabulary word (common noun/object/animal/fruit/nature with an exact matching Unicode emoji — avoid abstract words, person names, ambiguous spellings, or items lacking a standard Unicode emoji like pomegranate/انار) for kids ages 4 to 10. ")
             if (avoidHint.isNotBlank()) {
                 append("Avoid these words: $avoidHint. ")
             }
             append("Return ONLY raw JSON with keys: ")
-            append("{\"letter\":\"single first Urdu letter\",\"word\":\"clean Urdu word without diacritics\",\"ttsUrdu\":\"exact same Urdu word with short-vowel diacritics (zabar, zer, pesh, tashdeed) for accurate speech — NO sukun\",\"english\":\"1-2 word English meaning\",\"roman\":\"simple Roman Urdu\",\"emoji\":\"single friendly emoji\"}. ")
+            append("{\"letter\":\"single first Urdu letter\",\"word\":\"clean Urdu word without diacritics\",\"ttsUrdu\":\"exact same Urdu word with short-vowel diacritics (zabar, zer, pesh, tashdeed) for accurate speech — NO sukun\",\"english\":\"1-2 word English meaning\",\"roman\":\"simple Roman Urdu\",\"emoji\":\"single exact matching emoji\"}. ")
             append("No Devanagari script, no markdown, no extra text.")
         }
         val body = buildChatRequestBody(
@@ -594,11 +594,14 @@ class GeminiByoClient {
         val avoidHint = avoidSentences.takeLast(8).joinToString(" | ")
         val prompt = buildString {
             append("Generate ONE short, cheerful, child-safe Urdu sentence (4 to 7 easy everyday words; avoid confusing homographs or tongue-twisters) for kids learning Urdu Qaida ages 4 to 10. ")
+            append("If mentioning a child or person, use ONLY a familiar everyday Pakistani/Urdu name (e.g., علی، بلال، عمر، سعد، حسان، عائشہ، سارہ، حنا، زینب، مریم، آمنہ) — NEVER unfamiliar Western/transliterated names like آنا، اینا، ایما، Ana، Anna، Aana. ")
+            append("Strictly enforce Urdu grammatical gender agreement between subject and verb (e.g., عائشہ سیب کھاتی ہے، بلال آم کھاتا ہے). Address plural listeners as بچو/دوستو without trailing ں. ")
+            append("Prefer topics with a direct matching Unicode emoji (e.g., آم 🥭, سیب 🍎, کیلا 🍌, تتلی 🦋, طوطا 🦜, بلی 🐱, کتاب 📖, پھول 🌸, چاند 🌙) and never use 🍎 for انار (pomegranate). ")
             if (avoidHint.isNotBlank()) {
                 append("Avoid repeating: $avoidHint. ")
             }
             append("Return ONLY raw JSON with keys: ")
-            append("{\"urdu\":\"short clean Urdu sentence ending with ۔\",\"ttsUrdu\":\"exact same Urdu sentence with accurate short-vowel diacritics (zabar, zer, pesh, tashdeed) on short-vowel words so text-to-speech reads every syllable clearly — NO sukun\",\"english\":\"simple English translation\",\"roman\":\"simple Roman Urdu\",\"emoji\":\"single friendly emoji\"}. ")
+            append("{\"urdu\":\"short clean Urdu sentence ending with ۔\",\"ttsUrdu\":\"exact same Urdu sentence with accurate short-vowel diacritics (zabar, zer, pesh, tashdeed) on short-vowel words so text-to-speech reads every syllable clearly — NO sukun\",\"english\":\"simple English translation\",\"roman\":\"simple Roman Urdu\",\"emoji\":\"single accurate matching emoji\"}. ")
             append("No Devanagari script, no markdown, no extra text.")
         }
         val body = buildChatRequestBody(
@@ -1043,7 +1046,8 @@ class GeminiByoClient {
                 "4) PRIVACY: Never ask the child for their full name, age, school, home address, phone number, email, password, or photos. " +
                 "5) Never include URLs, websites, app names, or markdown formatting. " +
                 "6) Use authentic Urdu vocative grammar when addressing listeners directly: write 'بچو'، 'پیارے بچو'، 'دوستو'، 'لوگو'، 'ساتھیو' (WITHOUT trailing noon ghunna ں); use 'بچوں/دوستوں/لوگوں' ONLY with postpositions like 'کے لیے/کو/نے/سے'. " +
-                "7) If the user mentions anything unsafe, rude, or inappropriate, gently refuse in one warm Urdu sentence and redirect back to Urdu Qaida, fruits, colors, animals, numbers, good manners (آداب), or short moral stories."
+                "7) When mentioning people or characters, use familiar everyday Pakistani/Urdu names (e.g., علی، بلال، عمر، سعد، عائشہ، سارہ، حنا، زینب، مریم، آمنہ) — never unfamiliar Western names like آنا، اینا، ایما، Ana, Anna, Aana — and strictly enforce Urdu subject-verb grammatical gender agreement. " +
+                "8) If the user mentions anything unsafe, rude, or inappropriate, gently refuse in one warm Urdu sentence and redirect back to Urdu Qaida, fruits, colors, animals, numbers, good manners (آداب), or short moral stories."
 
         private const val MAX_HISTORY_MESSAGES = 8
 
@@ -1073,6 +1077,8 @@ class GeminiByoClient {
         private val PHONE_REGEX = Regex("(\\+?\\d[\\d\\s\\-()]{6,}\\d)")
         private val URL_REGEX = Regex("https?://\\S+|www\\.\\S+", RegexOption.IGNORE_CASE)
         private val DEVANAGARI_RANGE = '\u0900'..'\u097F'
+        private val AWKWARD_FOREIGN_NAME_URDU = Regex("^(?:آنا|اینا|اَینا|ایما)\\s+|(?<![\\p{L}\\p{M}])(?:اینا|اَینا|ایما)(?![\\p{L}\\p{M}])")
+        private val AWKWARD_FOREIGN_NAME_EN = Regex("\\b(?:aana|anna|ana|emma)\\b", RegexOption.IGNORE_CASE)
 
         private val UNSAFE_TERMS = listOf(
             // English safety guardrails
@@ -1595,6 +1601,25 @@ class GeminiByoClient {
             }
         }
 
+        private fun containsAwkwardForeignName(urdu: String, english: String): Boolean {
+            return AWKWARD_FOREIGN_NAME_URDU.containsMatchIn(urdu.trim()) ||
+                AWKWARD_FOREIGN_NAME_EN.containsMatchIn(english)
+        }
+
+        private fun sanitizeGeneratedEmoji(textUrdu: String, english: String, rawEmoji: String): String {
+            val trimmed = rawEmoji.trim().take(4)
+            if (textUrdu.contains("انار") || english.contains("pomegranate", ignoreCase = true)) {
+                return ""
+            }
+            if (textUrdu.contains("آم") && trimmed in setOf("🍎", "🍏", "🍌")) {
+                return "🥭"
+            }
+            if (textUrdu.contains("سیب") && trimmed in setOf("🍅", "🍑")) {
+                return "🍎"
+            }
+            return trimmed.ifBlank { "✨" }
+        }
+
         internal fun parseDailyWordJson(raw: String): GeneratedDailyWord? {
             val obj = extractJsonObject(raw) ?: return null
             val word = sanitizeReplyText(obj.optString("word"))
@@ -1602,13 +1627,14 @@ class GeminiByoClient {
             val roman = sanitizeReplyText(obj.optString("roman"))
             val letterRaw = obj.optString("letter").trim()
             val letter = if (letterRaw.isNotEmpty()) letterRaw.take(1) else word.take(1)
-            val emoji = obj.optString("emoji").trim().ifBlank { "✨" }.take(4)
 
             if (word.isBlank() || english.isBlank() || letter.isBlank()) return null
             if (checkLocalOutputSafety(word) !is SafetyCheckResult.Safe) return null
             if (checkLocalOutputSafety(english) !is SafetyCheckResult.Safe) return null
+            if (containsAwkwardForeignName(word, english)) return null
             if (word.contains(' ') && word.split(' ').size > 2) return null
 
+            val emoji = sanitizeGeneratedEmoji(word, english, obj.optString("emoji"))
             val ttsUrdu = resolveValidatedTtsUrdu(obj.optString("ttsUrdu"), word)
 
             return GeneratedDailyWord(
@@ -1626,13 +1652,14 @@ class GeminiByoClient {
             val urdu = sanitizeReplyText(obj.optString("urdu"))
             val english = sanitizeReplyText(obj.optString("english"))
             val roman = sanitizeReplyText(obj.optString("roman"))
-            val emoji = obj.optString("emoji").trim().ifBlank { "✨" }.take(4)
 
             if (urdu.isBlank() || english.isBlank()) return null
             if (checkLocalOutputSafety(urdu) !is SafetyCheckResult.Safe) return null
             if (checkLocalOutputSafety(english) !is SafetyCheckResult.Safe) return null
+            if (containsAwkwardForeignName(urdu, english)) return null
             if (urdu.length > 100) return null
 
+            val emoji = sanitizeGeneratedEmoji(urdu, english, obj.optString("emoji"))
             val ttsUrdu = resolveValidatedTtsUrdu(obj.optString("ttsUrdu"), urdu)
 
             return GeneratedDailySentence(

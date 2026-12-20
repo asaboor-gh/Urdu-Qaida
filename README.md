@@ -47,7 +47,7 @@ All parent settings live inside a **PIN-protected** dialog (always rendered LTR 
 ## Tech Stack
 
 - **Language**: Kotlin
-- **UI**: Jetpack Compose + Material Design 3 (M3), custom Nastaleeq & Nunito bundled fonts
+- **UI**: Jetpack Compose + Material Design 3 (M3), **Mehr Nastaliq Web v2.0** (Urdu) & **Nunito** (English) bundled fonts
 - **Architecture**: MVVM (`ViewModel`, `StateFlow`, `collectAsStateWithLifecycle`)
 - **Navigation**: Jetpack Navigation Compose (5-tab hub + full-screen Tracing Slate)
 - **Persistence**: `SharedPreferences` (progress, timer, Android Keystore-encrypted BYOK config) and DataStore Preferences
@@ -134,3 +134,9 @@ Open the **Terminal** tab at the bottom of Android Studio and run:
 - `INTERNET` — Used only when a parent explicitly configures their own Gemini API key for Gup Shup chat or Gemini AI voice.
 - `RECORD_AUDIO` — Requested at runtime only when a user taps the microphone for voice practice in Gup Shup.
 - `USE_BIOMETRIC` — Optional convenience unlock for parent settings.
+
+## Typography & Licenses
+
+- **Mehr Nastaliq Web (v2.0)** (`app/src/main/res/font/mehr_nastaliq_web.ttf`) — Used for Urdu script across the app. Calligraphy by **Nasrullah Mher**, OpenType development by **M. Zeeshan Nasar** ([Mehr Type](https://mehrtype.blogspot.com/)) in collaboration with the **Center for Speech and Language Technologies (CSaLT), Information Technology University (ITU), Lahore, Pakistan**. Licensed under [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/).
+- **Nunito** (`app/src/main/res/font/nunito.ttf`) — Used for English UI labels and embedded Latin text inside Urdu strings, licensed under the SIL Open Font License 1.1.
+

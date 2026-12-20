@@ -405,7 +405,11 @@ fun HomeScreen(
                                     wordUrdu = activeGeneratedWord?.wordUrdu ?: featuredWord.urdu,
                                     english = activeGeneratedWord?.english ?: featuredWord.english,
                                     emoji = activeGeneratedWord?.emoji ?: featuredWord.emoji,
-                                    drawableRes = if (activeGeneratedWord == null) featuredWord.drawableRes else null,
+                                    drawableRes = when {
+                                        activeGeneratedWord == null -> featuredWord.drawableRes
+                                        activeGeneratedWord.wordUrdu.contains("انار") -> R.drawable.ic_pomegranate
+                                        else -> null
+                                    },
                                     isAiGenerated = activeGeneratedWord != null,
                                     hasGeminiKey = hasGeminiKey,
                                     isGenerating = isGeneratingWord,
@@ -449,7 +453,11 @@ fun HomeScreen(
                         wordUrdu = activeGeneratedWord?.wordUrdu ?: featuredWord.urdu,
                         english = activeGeneratedWord?.english ?: featuredWord.english,
                         emoji = activeGeneratedWord?.emoji ?: featuredWord.emoji,
-                        drawableRes = if (activeGeneratedWord == null) featuredWord.drawableRes else null,
+                        drawableRes = when {
+                            activeGeneratedWord == null -> featuredWord.drawableRes
+                            activeGeneratedWord.wordUrdu.contains("انار") -> R.drawable.ic_pomegranate
+                            else -> null
+                        },
                         isAiGenerated = activeGeneratedWord != null,
                         hasGeminiKey = hasGeminiKey,
                         isGenerating = isGeneratingWord,
@@ -970,7 +978,16 @@ private fun FeaturedSentenceCard(
                                 lineHeightMultiplier = 1.45f,
                                 modifier = Modifier.weight(1f)
                             )
-                            if (featuredSentence.emoji.isNotEmpty()) {
+                            val resolvedDrawableRes = featuredSentence.drawableRes
+                                ?: if (featuredSentence.sentenceUrdu.contains("انار")) R.drawable.ic_pomegranate else null
+                            if (resolvedDrawableRes != null) {
+                                Spacer(modifier = Modifier.width(6.dp))
+                                Image(
+                                    painter = painterResource(resolvedDrawableRes),
+                                    contentDescription = featuredSentence.english,
+                                    modifier = Modifier.size(26.dp)
+                                )
+                            } else if (featuredSentence.emoji.isNotEmpty()) {
                                 Spacer(modifier = Modifier.width(6.dp))
                                 Text(text = featuredSentence.emoji, fontSize = 22.sp)
                             }

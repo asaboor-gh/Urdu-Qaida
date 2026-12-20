@@ -363,18 +363,26 @@ class GeminiByoClientTest {
         assertEquals("میں نے تازہ دودھ پِیا۔", u.vocalizeForTts("میں نے تازہ دودھ پیا۔"))
         assertEquals("میں روزانہ کِتاب پَڑھتا ہُوں۔", u.vocalizeForTts("میں روزانہ کتاب پڑھتا ہوں۔"))
         assertEquals("گَرمی میں ٹھَنڈا پانی پِیو۔", u.vocalizeForTts("گرمی میں ٹھنڈا پانی پیو۔"))
-        // Comma (،) must not block lookup either
-        assertEquals("سیب، اَنار", u.vocalizeForTts("سیب، انار"))
+        // Comma (،) must not block lookup either; Saib & Shair use TTS-only zabar while display stays clean
+        assertEquals("سَیب، اَنار", u.vocalizeForTts("سیب، انار"))
         // TTS-only overrides keep display orthography pure
         assertEquals("اَللّٰہ", u.vocalizeForTts("اللہ"))
         assertEquals("اللہ", u.displayWithAerab("اللہ", true))
-        assertEquals("سیب", u.vocalizeForTts("سیب"))
+        assertEquals("سَیب", u.vocalizeForTts("سیب"))
         assertEquals("سیب", u.displayWithAerab("سیب", true))
+        assertEquals("شَیر", u.vocalizeForTts("شیر"))
+        assertEquals("شیر", u.displayWithAerab("شیر", true))
+        assertEquals("شَیرنی", u.vocalizeForTts("شیرنی"))
+        assertEquals("شیرنی", u.displayWithAerab("شیرنی", true))
+        assertEquals("تَیل، کھَیل، بَیر، پَودا، رَبَڑ، خَطرہ", u.vocalizeForTts("تیل، کھیل، بیر، پودا، ربڑ، خطرہ"))
         assertEquals("مُوں", u.vocalizeForTts("مُوں"))
         assertEquals("مُنہ", u.displayWithAerab("مُوں", true))
         // Long-vowel 'واؤ نو' must stay 'نو' (no) rather than numeral 'نَو' (nau)
         assertEquals("نون واؤ نو، نوٹ", u.vocalizeForTts("نون واؤ نو، نوٹ"))
         assertEquals("نَو", u.vocalizeForTts("نو"))
+        // Contextual کیا -> کِیا in verb phrases while keeping آپ کا نام کیا ہے؟ as kya
+        assertEquals("اَمّی جان نے مُجھے پیار کِیا۔", u.vocalizeForTts("امی جان نے مجھے پیار کیا۔"))
+        assertEquals("آپ کا نام کیا ہے؟", u.vocalizeForTts("آپ کا نام کیا ہے؟"))
         // Silent-waw خوش must not get pesh (خُوش), and ہوا only gets zabar in wind context
         assertEquals("خوش", u.vocalizeForTts("خوش"))
         assertEquals("وہ خوش ہوا", u.vocalizeForTts("وہ خوش ہوا"))
@@ -403,6 +411,17 @@ class GeminiByoClientTest {
         )
         assertEquals("ببلی طوطا میٹھا آم کھاتا ہے۔", sentence?.sentenceUrdu)
         assertEquals("بَبلی طوطا میٹھا آم کھاتا ہے۔", sentence?.ttsUrdu)
+
+        val foreignNameSentence = GeminiByoClient.parseDailySentenceJson(
+            """{"urdu":"آنا انار کھاتا ہے۔","english":"Aana eats a pomegranate.","roman":"Aana anaar khaata hai.","emoji":"🍎"}"""
+        )
+        assertEquals(null, foreignNameSentence)
+
+        val pomegranateAppleEmoji = GeminiByoClient.parseDailySentenceJson(
+            """{"urdu":"عائشہ انار کھاتی ہے۔","english":"Ayesha eats a pomegranate.","roman":"Ayesha anaar khaati hai.","emoji":"🍎"}"""
+        )
+        assertEquals("عائشہ انار کھاتی ہے۔", pomegranateAppleEmoji?.sentenceUrdu)
+        assertEquals("", pomegranateAppleEmoji?.emoji)
     }
 
     @Test

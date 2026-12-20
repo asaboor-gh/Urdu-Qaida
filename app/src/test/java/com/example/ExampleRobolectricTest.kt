@@ -86,7 +86,7 @@ class ExampleRobolectricTest {
   @Test
   fun `test joining shapes with ZWJ produce distinct non-empty glyphs`() {
     val context = ApplicationProvider.getApplicationContext<Context>()
-    val typeface = androidx.core.content.res.ResourcesCompat.getFont(context, R.font.roboto_regular_nastaleeq)
+    val typeface = androidx.core.content.res.ResourcesCompat.getFont(context, R.font.mehr_nastaliq_web)
     val textPaint = android.text.TextPaint().apply {
       this.typeface = typeface
       textSize = 60f
@@ -245,6 +245,30 @@ class ExampleRobolectricTest {
     assertEquals(LocaleList("ur-PK"), style.localeList)
     val raw = results.first().layoutInput.text.text
     assertTrue(raw.none { it in '0'..'9' || it in '\u0660'..'\u0669' })
+  }
+
+  @Test
+  fun `UrduNastaliqText uses Nunito fallback for English words inside Urdu text`() {
+    val label = "مٹھو AI دوست • Gemini آواز"
+    composeTestRule.setContent {
+      com.example.ui.components.UrduNastaliqText(text = label)
+    }
+
+    composeTestRule.waitForIdle()
+    val results = mutableListOf<TextLayoutResult>()
+    composeTestRule.onNodeWithText(label)
+      .assertExists()
+      .performSemanticsAction(SemanticsActions.GetTextLayoutResult) { callback ->
+        callback(results)
+      }
+
+    val input = results.first().layoutInput
+    assertEquals(NastaliqFontFamily, input.style.fontFamily)
+    val spanFamilies = input.text.spanStyles.map { it.item.fontFamily }
+    assertTrue(
+      "Expected NunitoFontFamily spans for AI and Gemini inside Urdu string",
+      spanFamilies.count { it == com.example.ui.theme.NunitoFontFamily } >= 2
+    )
   }
 
   @Test
@@ -481,12 +505,12 @@ class ExampleRobolectricTest {
   @Test
   fun `nastaleeq font includes aerab combining mark glyphs`() {
     val context = ApplicationProvider.getApplicationContext<Context>()
-    val awtFont = context.resources.openRawResource(R.font.roboto_regular_nastaleeq).use { input ->
+    val awtFont = context.resources.openRawResource(R.font.mehr_nastaliq_web).use { input ->
       java.awt.Font.createFont(java.awt.Font.TRUETYPE_FONT, input)
     }
     listOf('\u064E', '\u0650', '\u064F', '\u0651').forEach { mark ->
       assertTrue(
-        "Expected bundled Nastaleeq TTF glyph for aerab mark U+${mark.code.toString(16)}",
+        "Expected bundled Mehr Nastaliq TTF glyph for aerab mark U+${mark.code.toString(16)}",
         awtFont.canDisplay(mark)
       )
     }

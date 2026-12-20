@@ -16,13 +16,14 @@ val NunitoFontFamily = FontFamily(
     Font(R.font.nunito, FontWeight.ExtraBold)
 )
 
-// Bundled Roboto Nastaleeq font for authentic Urdu calligraphy
+// Bundled Mehr Nastaliq Web (v2.0) font for authentic Urdu calligraphy
+// Attribution: Nasrullah Mher & M. Zeeshan Nasar (Mehr Type / CSaLT, ITU Lahore) — CC BY-SA 4.0
 val NastaliqFontFamily = FontFamily(
-    Font(R.font.roboto_regular_nastaleeq, FontWeight.Normal),
-    Font(R.font.roboto_regular_nastaleeq, FontWeight.Medium),
-    Font(R.font.roboto_regular_nastaleeq, FontWeight.SemiBold),
-    Font(R.font.roboto_regular_nastaleeq, FontWeight.Bold),
-    Font(R.font.roboto_regular_nastaleeq, FontWeight.ExtraBold)
+    Font(R.font.mehr_nastaliq_web, FontWeight.Normal),
+    Font(R.font.mehr_nastaliq_web, FontWeight.Medium),
+    Font(R.font.mehr_nastaliq_web, FontWeight.SemiBold),
+    Font(R.font.mehr_nastaliq_web, FontWeight.Bold),
+    Font(R.font.mehr_nastaliq_web, FontWeight.ExtraBold)
 )
 
 val QaidaTypography = Typography(

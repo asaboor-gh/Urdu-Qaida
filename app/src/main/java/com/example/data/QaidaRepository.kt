@@ -507,7 +507,7 @@ object QaidaRepository {
             medialForm = "\u200Dس\u200D",
             finalForm = "\u200Dس",
             words = listOf(
-                QaidaWord("سیب", "Seb", "Apple", "🍎", ttsUrdu = "سیب"),
+                QaidaWord("سیب", "Saib", "Apple", "🍎", ttsUrdu = "سیب"),
                 QaidaWord("سورج", "Soo-raj", "Sun", "☀️", ttsUrdu = "سُورَج"),
                 QaidaWord("سائیکل", "Sai-kal", "Bicycle", "🚲", ttsUrdu = "سائیکَل")
             ),
@@ -533,7 +533,7 @@ object QaidaRepository {
             medialForm = "\u200Dش\u200D",
             finalForm = "\u200Dش",
             words = listOf(
-                QaidaWord("شیر", "Sher", "Lion", "🦁", ttsUrdu = "شیر"),
+                QaidaWord("شیر", "Shair", "Lion", "🦁", ttsUrdu = "شیر"),
                 QaidaWord("شلجم", "Shal-jam", "Turnip", "🥗", ttsUrdu = "شَلجَم"),
                 QaidaWord("شہد", "Sha-had", "Honey", "🍯", ttsUrdu = "شَہَد")
             ),
@@ -542,7 +542,7 @@ object QaidaRepository {
             finalExampleUrdu = "خوش",
             strokeTipUrdu = "سین بنائیں اور دندانوں کے اوپر ۳ نقطے لگائیں۔",
             sampleSentenceUrdu = "شیر جنگل کا بادشاہ ہے۔",
-            sampleSentenceRomanForTts = "Sher jungle ka badshah hai"
+            sampleSentenceRomanForTts = "Shair jungle ka badshah hai"
         ),
         UrduLetter(
             id = "swaad",
@@ -1160,7 +1160,7 @@ object QaidaRepository {
         JorhTorhPuzzle(
             id = "seb",
             wordUrdu = "سیب",
-            wordRomanForTts = "Seb",
+            wordRomanForTts = "Saib",
             english = "Apple",
             emoji = "🍎",
             letters = listOf("س", "ی", "ب"),

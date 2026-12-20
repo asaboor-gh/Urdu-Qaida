@@ -120,8 +120,9 @@ object UrduPronunciationHelper {
         "حوض" to "حوض",
         "حاصل" to "حاصِل",
         "خرگوش" to "خَرگوش",
-        "خوبانی" to "خوبانی",
+        "خوبانی" to "خُوبانی",
         "خط" to "خَط",
+        "خطرہ" to "خَطرہ",
         "خوبصورت" to "خوبصورت",
 
         // Daal & Ray families
@@ -470,7 +471,15 @@ object UrduPronunciationHelper {
         "دوستو" to "دوستو",
         "ساتھیو" to "ساتھیو",
         "بھائیو" to "بھائیو",
-        "بہنو" to "بَہنو"
+        "بہنو" to "بَہنو",
+        // Missing short-vowel single words from joining & color decks
+        "بھورا" to "بھُورا",
+        "ربڑ" to "رَبَڑ",
+        "حاضر" to "حاضِر",
+        "مژگان" to "مِژگان",
+        "مژہ" to "مِژہ",
+        "نخلستان" to "نَخلِستان",
+        "ٹکٹ" to "ٹِکَٹ"
     )
 
     private val romanWordMap: Map<String, String> = mapOf(
@@ -515,6 +524,7 @@ object UrduPronunciationHelper {
         "مجھے" to "mujhe",
         "پیار" to "pyaar",
         "کیا" to "kiya",
+        "کِیا" to "kiya",
         "ہم" to "hum",
         "سب" to "sab",
         "مل" to "mil",
@@ -602,7 +612,7 @@ object UrduPronunciationHelper {
         "ستارہ" to "si-taa-ra",
         "ہلال" to "hi-laal",
         "دل" to "dil",
-        "سیب" to "seb",
+        "سیب" to "saib",
         "ستارے" to "sitaaray",
         "تتلیاں" to "titliyaan",
         "غبارے" to "ghubaaray",
@@ -627,7 +637,8 @@ object UrduPronunciationHelper {
         "پاؤں" to "paon",
         "سر" to "sar",
         "گھوڑا" to "ghora",
-        "شیر" to "sher",
+        "شیر" to "shair",
+        "شیرنی" to "shairni",
         "ہاتھی" to "haathi",
         "مور" to "mor",
         "کبوتر" to "kabootar",
@@ -789,14 +800,58 @@ object UrduPronunciationHelper {
         "بہنو" to "بَہنو",
         "کتابوں" to "کِتابوں",
         "شرارتی" to "شَرارَتی",
-        "نہیں" to "نَہیں"
+        "نہیں" to "نَہیں",
+        "بھورا" to "بھُورا",
+        "ربڑ" to "رَبَڑ",
+        "خطرہ" to "خَطرہ",
+        "حاضر" to "حاضِر",
+        "مژگان" to "مِژگان",
+        "مژہ" to "مِژہ",
+        "نخلستان" to "نَخلِستان",
+        "ٹکٹ" to "ٹِکَٹ"
     )
 
     private val ttsOnlyOverrides: Map<String, String> = mapOf(
         "منہ" to "مُوں",
         "مُنہ" to "مُوں",
         "مُوں" to "مُوں",
-        "اللہ" to "اَللّٰہ"
+        "اللہ" to "اَللّٰہ",
+        // Prevent -e-/-ai- medial yay words from being read as -ee- (e.g., sheer, seb, teel)
+        "سیب" to "سَیب",
+        "شیر" to "شَیر",
+        "شیرنی" to "شَیرنی",
+        "بیر" to "بَیر",
+        "پیٹ" to "پَیٹ",
+        "تیل" to "تَیل",
+        "جیب" to "جَیب",
+        "دیر" to "دَیر",
+        "ریت" to "رَیت",
+        "ریل" to "رَیل",
+        "کھیل" to "کھَیل",
+        "کھیلتے" to "کھَیلتے",
+        "کھیلتی" to "کھَیلتی",
+        "کھیلنے" to "کھَیلنے",
+        "گیند" to "گَیند",
+        "لیٹ" to "لَیٹ",
+        "میز" to "مَیز",
+        "نیک" to "نَیک",
+        "کیلا" to "کَیلا",
+        "کیلے" to "کَیلے",
+        "تیز" to "تَیز",
+        "تیرہ" to "تَیرہ",
+        "سفید" to "سَفَید",
+        "سَفید" to "سَفَید",
+        "تیغ" to "تَیغ",
+        "قینچی" to "قَینچی",
+        "بیٹھا" to "بَیٹھا",
+        "بیٹھی" to "بَیٹھی",
+        // Prevent -au- medial waw words from being read as -oo- (e.g., pooda, hooz)
+        "پودا" to "پَودا",
+        "پودے" to "پَودے",
+        "حوض" to "حَوض",
+        "فوجی" to "فَوجی",
+        "شوق" to "شَوق",
+        "چودہ" to "چَودہ"
     )
 
     private val vocativeTargets = mapOf(
@@ -870,12 +925,20 @@ object UrduPronunciationHelper {
             when {
                 word == "نو" && before.trimEnd().endsWith("واؤ") -> "نو"
                 word == "ہوا" -> resolveContextualHawa(before, after, useHuaFallback = false)
+                word == "کیا" -> resolveContextualKiya(before)
                 else -> ttsOnlyOverrides[word]
                     ?: vocalizedWordMap[word]
                     ?: displayAerabOverrides[word]
                     ?: word
             }
         }.trim()
+    }
+
+    private fun resolveContextualKiya(before: String): String {
+        val prevWord = before.trimEnd()
+            .substringAfterLast(' ')
+            .trimEnd('۔', '،', '؟', '!', '.', ',')
+        return if (prevWord in setOf("پیار", "شُروع", "شروع", "آزاد")) "کِیا" else "کیا"
     }
 
     private fun resolveContextualHawa(before: String, after: String, useHuaFallback: Boolean): String {

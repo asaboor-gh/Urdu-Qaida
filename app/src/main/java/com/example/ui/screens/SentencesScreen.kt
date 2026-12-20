@@ -1403,8 +1403,13 @@ private fun SentenceCard(
                         verticalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
                         item.wordsUrdu.forEachIndexed { wordIdx, word ->
+                            val spokenWord = if (item.id == "s_ammi" && word.trimEnd('۔', '،', '؟', '!', '.', ',') == "کیا") {
+                                "کِیا"
+                            } else {
+                                word
+                            }
                             BouncyQaidaCard(
-                                onClick = { onSpeakWord(word, wordIdx) },
+                                onClick = { onSpeakWord(spokenWord, wordIdx) },
                                 containerColor = MaterialTheme.colorScheme.surface,
                                 borderColor = accentColor.copy(alpha = 0.35f),
                                 modifier = Modifier

@@ -110,7 +110,8 @@ class QaidaAudioManifestExporterTest {
             for (word in sentence.wordsUrdu) {
                 val cleanWord = word.trim().trimEnd('۔', '،', '؟', '!', '.', ',')
                 if (cleanWord.isNotBlank()) {
-                    add("sentence_words", cleanWord)
+                    val spokenWord = if (sentence.id == "s_ammi" && cleanWord == "کیا") "کِیا" else cleanWord
+                    add("sentence_words", spokenWord)
                 }
             }
         }

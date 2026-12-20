@@ -97,6 +97,9 @@ import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.OffsetMapping
+import androidx.compose.ui.text.input.TransformedText
+import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextDirection
 import androidx.compose.ui.unit.LayoutDirection
@@ -733,6 +736,14 @@ fun GupShupInputBar(
                             )
                         }
                     } else {
+                        val mixedScriptTransformation = remember {
+                            VisualTransformation { text ->
+                                TransformedText(
+                                    buildMixedUrduAnnotatedText(text.text),
+                                    OffsetMapping.Identity
+                                )
+                            }
+                        }
                         OutlinedTextField(
                             value = inputText,
                             onValueChange = {
@@ -752,10 +763,11 @@ fun GupShupInputBar(
                                     modifier = Modifier.fillMaxWidth()
                                 )
                             },
+                            visualTransformation = mixedScriptTransformation,
                             textStyle = TextStyle(
                                 fontFamily = NastaliqFontFamily,
                                 fontSize = 16.sp,
-                                lineHeight = 26.sp,
+                                lineHeight = 28.sp,
                                 color = MaterialTheme.colorScheme.onSurface,
                                 textAlign = TextAlign.Right,
                                 textDirection = TextDirection.Rtl

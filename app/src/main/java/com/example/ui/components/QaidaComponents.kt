@@ -86,8 +86,11 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.PlatformTextStyle
+import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.intl.LocaleList
 import androidx.compose.ui.text.style.TextAlign
@@ -110,6 +113,7 @@ import com.example.data.PinChangeResult
 import com.example.data.PinVerifyResult
 import com.example.data.ShapeKind
 import com.example.ui.theme.NastaliqFontFamily
+import com.example.ui.theme.NunitoFontFamily
 import com.example.ui.theme.QaidaGoldStar
 import com.example.ui.theme.adaptiveAccent
 import com.example.ui.theme.qaidaSuccessAccent
@@ -170,10 +174,10 @@ private data class ProbeUpperResult(
     val fullMaxY: Float
 )
 
-// In roboto_regular_nastaleeq.ttf, the standalone medial tooth glyph lacks vertical GPOS anchors
-// for above-the-line marks when shaped solely with ZWJ (\u200D<char>\u200D), causing dots / ط / ء
-// to drop below the tooth. Mapping these 5 medial forms to their properly anchored initial forms
-// lets UrduCenteredGlyph extract the clean medial tooth and composite the authentic vector mark above it.
+// Standalone ZWJ-only medial tooth glyphs (\u200D<char>\u200D) can lose above-the-line GPOS
+// mark positioning when shaped in isolation without surrounding context. Mapping these 5 medial
+// forms to their anchored initial forms lets UrduCenteredGlyph pair the clean medial tooth with
+// the authentic above-tooth marks.
 private val brokenMedialToInitMap = mapOf(
     "\u200Dت\u200D" to "ت\u200D",
     "\u200Dٹ\u200D" to "ٹ\u200D",
@@ -286,6 +290,25 @@ private fun probeGlyphUpperComponent(typeface: Typeface, text: String): ProbeUpp
     )
 }
 
+private val ASCII_LATIN_RUN_REGEX = Regex("[A-Za-z0-9]+(?:[._:/'\\-+][A-Za-z0-9]+)*")
+
+/**
+ * Applies [NunitoFontFamily] to embedded English words and ASCII numbers inside Nastaliq strings
+ * so Latin text remains crisp rather than using Mehr Nastaliq's built-in Latin glyphs.
+ */
+internal fun buildMixedUrduAnnotatedText(text: String): AnnotatedString = buildAnnotatedString {
+    append(text)
+    if (text.any { it in 'A'..'Z' || it in 'a'..'z' || it in '0'..'9' }) {
+        ASCII_LATIN_RUN_REGEX.findAll(text).forEach { match ->
+            addStyle(
+                style = SpanStyle(fontFamily = NunitoFontFamily),
+                start = match.range.first,
+                end = match.range.last + 1
+            )
+        }
+    }
+}
+
 @Composable
 fun UrduNastaliqText(
     text: String,
@@ -294,29 +317,48 @@ fun UrduNastaliqText(
     color: Color = MaterialTheme.colorScheme.onSurface,
     fontWeight: FontWeight = FontWeight.Normal,
     textAlign: TextAlign = TextAlign.Center,
-    lineHeightMultiplier: Float = 1.48f,
+    lineHeightMultiplier: Float = 1.65f,
     maxLines: Int = Int.MAX_VALUE,
     softWrap: Boolean = true
 ) {
+    val effectiveLineHeightMultiplier = lineHeightMultiplier.coerceAtLeast(1.42f)
+    val textStyle = TextStyle(
+        fontFamily = NastaliqFontFamily,
+        fontWeight = fontWeight,
+        fontSize = fontSize,
+        lineHeight = fontSize * effectiveLineHeightMultiplier,
+        localeList = LocaleList("ur-PK"),
+        textDirection = TextDirection.Rtl,
+        platformStyle = PlatformTextStyle(includeFontPadding = false)
+    )
+    val hasAsciiAlnum = remember(text) {
+        text.any { it in 'A'..'Z' || it in 'a'..'z' || it in '0'..'9' }
+    }
     CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
-        Text(
-            text = text,
-            modifier = modifier,
-            color = color,
-            textAlign = textAlign,
-            maxLines = maxLines,
-            softWrap = softWrap,
-            overflow = TextOverflow.Ellipsis,
-            style = TextStyle(
-                fontFamily = NastaliqFontFamily,
-                fontWeight = fontWeight,
-                fontSize = fontSize,
-                lineHeight = fontSize * lineHeightMultiplier,
-                localeList = LocaleList("ur-PK"),
-                textDirection = TextDirection.Rtl,
-                platformStyle = PlatformTextStyle(includeFontPadding = false)
+        if (hasAsciiAlnum) {
+            val annotated = remember(text) { buildMixedUrduAnnotatedText(text) }
+            Text(
+                text = annotated,
+                modifier = modifier,
+                color = color,
+                textAlign = textAlign,
+                maxLines = maxLines,
+                softWrap = softWrap,
+                overflow = TextOverflow.Ellipsis,
+                style = textStyle
             )
-        )
+        } else {
+            Text(
+                text = text,
+                modifier = modifier,
+                color = color,
+                textAlign = textAlign,
+                maxLines = maxLines,
+                softWrap = softWrap,
+                overflow = TextOverflow.Ellipsis,
+                style = textStyle
+            )
+        }
     }
 }
 
@@ -328,7 +370,7 @@ fun UrduNumberText(
     color: Color = MaterialTheme.colorScheme.onSurface,
     fontWeight: FontWeight = FontWeight.Bold,
     textAlign: TextAlign = TextAlign.Center,
-    lineHeightMultiplier: Float = 1.35f,
+    lineHeightMultiplier: Float = 1.48f,
     maxLines: Int = 1,
     softWrap: Boolean = false
 ) {
@@ -371,7 +413,7 @@ fun UrduCenteredGlyph(
     val targetFontPx = with(density) { fontSize.toPx() }
     val typeface = remember(context) {
         runCatching {
-            ResourcesCompat.getFont(context, R.font.roboto_regular_nastaleeq)
+            ResourcesCompat.getFont(context, R.font.mehr_nastaliq_web)
         }.getOrNull() ?: Typeface.DEFAULT
     }
 

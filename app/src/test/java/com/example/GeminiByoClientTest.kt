@@ -365,4 +365,18 @@ class GeminiByoClientTest {
         assertEquals("ببلی طوطا میٹھا آم کھاتا ہے۔", sentence?.sentenceUrdu)
         assertEquals("بَبلی طوطا میٹھا آم کھاتا ہے۔", sentence?.ttsUrdu)
     }
+
+    @Test
+    fun `vocative normalizer converts addressed plurals to bacho and logo while preserving oblique plurals`() {
+        val u = com.example.audio.UrduPronunciationHelper
+        assertEquals("پیارے بچو! آج ہم پڑھیں گے۔", GeminiByoClient.sanitizeReplyText("پیارے بچوں! آج ہم پڑھیں گے۔"))
+        assertEquals("بچو، آؤ کتاب کھولیں۔", u.normalizeVocatives("بچوں، آؤ کتاب کھولیں۔"))
+        assertEquals("ارے لوگو سنو!", u.normalizeVocatives("ارے لوگوں سنو!"))
+        assertEquals("سلام دوستو!", u.normalizeVocatives("سلام دوستوں!"))
+        assertEquals("بَچّو، آؤ پڑھیں", u.vocalizeForTts("بچوں، آؤ پڑھیں"))
+        // Oblique case followed by postpositions or conjunctions must stay with noon ghunna
+        assertEquals("یہ کہانی بچوں کے لیے ہے۔", GeminiByoClient.sanitizeReplyText("یہ کہانی بچوں کے لیے ہے۔"))
+        assertEquals("لوگوں نے اچھی بات کہی۔", u.normalizeVocatives("لوگوں نے اچھی بات کہی۔"))
+        assertEquals("دوستوں اور بہنوں کو سلام۔", u.normalizeVocatives("دوستوں اور بہنوں کو سلام۔"))
+    }
 }

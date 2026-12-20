@@ -1042,7 +1042,8 @@ class GeminiByoClient {
                 "3) STRICT KID SAFETY: Never mention, encourage, or explain violence, weapons, horror, scary stories, self-harm, drugs, alcohol, romance, adult themes, politics, hate, bullying, or unsafe challenges. " +
                 "4) PRIVACY: Never ask the child for their full name, age, school, home address, phone number, email, password, or photos. " +
                 "5) Never include URLs, websites, app names, or markdown formatting. " +
-                "6) If the user mentions anything unsafe, rude, or inappropriate, gently refuse in one warm Urdu sentence and redirect back to Urdu Qaida, fruits, colors, animals, numbers, good manners (آداب), or short moral stories."
+                "6) Use authentic Urdu vocative grammar when addressing listeners directly: write 'بچو'، 'پیارے بچو'، 'دوستو'، 'لوگو'، 'ساتھیو' (WITHOUT trailing noon ghunna ں); use 'بچوں/دوستوں/لوگوں' ONLY with postpositions like 'کے لیے/کو/نے/سے'. " +
+                "7) If the user mentions anything unsafe, rude, or inappropriate, gently refuse in one warm Urdu sentence and redirect back to Urdu Qaida, fruits, colors, animals, numbers, good manners (آداب), or short moral stories."
 
         private const val MAX_HISTORY_MESSAGES = 8
 
@@ -1121,11 +1122,12 @@ class GeminiByoClient {
         }
 
         internal fun sanitizeReplyText(raw: String): String {
-            return raw
+            val cleaned = raw
                 .replace(URL_REGEX, "")
                 .replace(Regex("[*_`#]+"), "")
                 .replace(Regex("\\s+"), " ")
                 .trim()
+            return UrduPronunciationHelper.normalizeVocatives(cleaned)
                 .ifBlank { SAFE_REDIRECT_REPLY }
         }
 

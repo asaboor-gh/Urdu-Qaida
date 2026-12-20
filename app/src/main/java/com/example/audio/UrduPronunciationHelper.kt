@@ -464,7 +464,13 @@ object UrduPronunciationHelper {
         "سمجھتی" to "سَمَجھتی",
         "بتاتا" to "بَتاتا",
         "بتاتی" to "بَتاتی",
-        "چمچم" to "چَمچَم"
+        "چمچم" to "چَمچَم",
+        "بچو" to "بَچّو",
+        "لوگو" to "لوگو",
+        "دوستو" to "دوستو",
+        "ساتھیو" to "ساتھیو",
+        "بھائیو" to "بھائیو",
+        "بہنو" to "بَہنو"
     )
 
     private val romanWordMap: Map<String, String> = mapOf(
@@ -779,6 +785,8 @@ object UrduPronunciationHelper {
         "پڑھا" to "پَڑھا",
         "پڑھی" to "پَڑھی",
         "بچوں" to "بَچّوں",
+        "بچو" to "بَچّو",
+        "بہنو" to "بَہنو",
         "کتابوں" to "کِتابوں",
         "شرارتی" to "شَرارَتی",
         "نہیں" to "نَہیں"
@@ -792,20 +800,70 @@ object UrduPronunciationHelper {
         "اللہ" to "اَللّٰہ"
     )
 
+    private val vocativeTargets = mapOf(
+        "بچوں" to "بچو",
+        "بَچّوں" to "بَچّو",
+        "لوگوں" to "لوگو",
+        "لُوگوں" to "لُوگو",
+        "دوستوں" to "دوستو",
+        "ساتھیوں" to "ساتھیو",
+        "بھائیوں" to "بھائیو",
+        "بہنوں" to "بہنو",
+        "بَہنوں" to "بَہنو"
+    )
+    private val vocativeWordRegex = Regex(
+        "(?<![\\p{L}\\p{M}])(?:بَچّوں|بچوں|لُوگوں|لوگوں|دوستوں|ساتھیوں|بھائیوں|بَہنوں|بہنوں)(?![\\p{L}\\p{M}])"
+    )
+    private val obliqueFollowerRegex = Regex(
+        "^[ \\t]*(?:کا|کی|کے|کو|سے|میں|پر|پَر|نے|تک|تَک|اور|اَور|یا|والا|والے|والی|سمیت|بغیر)(?=$|[\\s،۔!؟,.])"
+    )
+    private val vocativePunctRegex = Regex("^[ \\t]*[,،!]")
+    private val vocativeCueRegex = Regex(
+        "(?:^|[\\s،۔!؟])(?:پیارے|ننھے|نَنھے|عزیز|میرے|اے|ارے|او|ہیلو|سلام|شاباش|آداب|اچھے)[ \\t]*$"
+    )
+    private val clauseStartRegex = Regex("(?:^|[۔!؟،\\n])[ \\t]*$")
+    private val vocativeContinuationRegex = Regex(
+        "^[ \\t]+(?:آپ|تم|آؤ|آئیں|سنو|سنیں|چلو|چلیں|دیکھو|دیکھیں|بولو|بولیں|پڑھو|پڑھیں|لکھو|لکھیں|آج|کیا|کیسے|شاباش|السلام)(?=$|[\\s،۔!؟,.])"
+    )
+
+    /**
+     * Converts erroneously nasalized Urdu plural vocatives (e.g., "بچوں!" / "پیارے لوگوں،")
+     * into authentic vocative forms ("بچو!" / "پیارے لوگو،"), while leaving true oblique plurals
+     * followed by postpositions or conjunctions ("بچوں کے لیے", "لوگوں نے") untouched.
+     */
+    fun normalizeVocatives(input: String): String {
+        if (input.isBlank()) return input
+        return vocativeWordRegex.replace(input) { match ->
+            val word = match.value
+            val replacement = vocativeTargets[word] ?: return@replace word
+            val before = input.substring(0, match.range.first)
+            val after = input.substring(match.range.last + 1)
+            if (obliqueFollowerRegex.containsMatchIn(after)) {
+                return@replace word
+            }
+            val isDirectVocative = vocativePunctRegex.containsMatchIn(after) ||
+                vocativeCueRegex.containsMatchIn(before) ||
+                (clauseStartRegex.containsMatchIn(before) && vocativeContinuationRegex.containsMatchIn(after))
+            if (isDirectVocative) replacement else word
+        }
+    }
+
     /**
      * Normalizes Urdu words for speech synthesis: strips stray Arabic sukun (\u0652) that breaks
      * consonant clusters and removes zero-width joiners (\u200D) so isolated forms read naturally.
      */
     fun vocalizeForTts(input: String): String {
-        val cleaned = input
-            .replace("\u0652", "")
-            .replace("\u200D", "")
-            .replace("\u2066", "")
-            .replace("\u2069", "")
-            .replace('\u0643', '\u06A9') // Arabic Kaf -> Urdu Kaf
-            .replace('\u064A', '\u06CC') // Arabic Yeh -> Urdu Choti Yay
-            .replace(Regex("[«»•—–_←→|]"), " ")
-            .replace(Regex("\\s+"), " ")
+        val cleaned = normalizeVocatives(
+            input
+                .replace("\u0652", "")
+                .replace("\u200D", "")
+                .replace("\u2066", "")
+                .replace("\u2069", "")
+                .replace('\u0643', '\u06A9') // Arabic Kaf -> Urdu Kaf
+                .replace('\u064A', '\u06CC') // Arabic Yeh -> Urdu Choti Yay
+                .replace(Regex("[«»•—–_←→|]"), " ")
+                .replace(Regex("\\s+"), " ")
+        )
         return wordRegex.replace(cleaned) { match ->
             val word = match.value
             ttsOnlyOverrides[word]

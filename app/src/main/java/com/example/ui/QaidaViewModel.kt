@@ -258,7 +258,7 @@ class QaidaViewModel(application: Application) : AndroidViewModel(application) {
                     if (current.any { it.wordUrdu == result.wordUrdu }) current else current + result
                 }
                 _activeGeneratedWord.value = result
-                speakSingle(result.wordUrdu, result.roman, 3)
+                speakSingle(result.ttsUrdu, result.roman, 3)
             } else {
                 _dailyGenNoticeUrdu.value = "نیا لفظ ابھی نہیں بن سکا — مقامی لفظ دکھایا جا رہا ہے۔"
                 onFallbackShuffle()
@@ -287,7 +287,8 @@ class QaidaViewModel(application: Application) : AndroidViewModel(application) {
                     english = result.english,
                     wordsUrdu = result.sentenceUrdu.replace("۔", "").split(" ").filter { it.isNotBlank() },
                     emoji = result.emoji,
-                    colorHex = 0xFF0F766E
+                    colorHex = 0xFF0F766E,
+                    ttsUrdu = result.ttsUrdu
                 )
                 _generatedSentences.update { current ->
                     if (current.any { it.sentenceUrdu == lesson.sentenceUrdu }) current else current + lesson
@@ -303,7 +304,7 @@ class QaidaViewModel(application: Application) : AndroidViewModel(application) {
 
     fun speakGeneratedDailyWord(word: GeneratedDailyWord) {
         speakSingle(
-            urduText = word.wordUrdu,
+            urduText = word.ttsUrdu,
             phoneticFallback = word.roman,
             noteIndex = 3
         )

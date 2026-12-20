@@ -340,5 +340,29 @@ class GeminiByoClientTest {
         assertEquals("سیب", u.displayWithAerab("سیب", true))
         assertEquals("مُوں", u.vocalizeForTts("مُوں"))
         assertEquals("مُنہ", u.displayWithAerab("مُوں", true))
+        // Prevent confusing homograph misreads on AI-generated & chat words and normalize Arabic Kaf/Yeh
+        assertEquals("بَبلی طوطا", u.vocalizeForTts("ببلی طوطا"))
+        assertEquals("بُلبُل", u.vocalizeForTts("بلبل"))
+        assertEquals("کِتاب", u.vocalizeForTts("كتاب"))
+    }
+
+    @Test
+    fun `daily word and sentence JSON parsers preserve valid ttsUrdu and strip sukun`() {
+        val word = GeminiByoClient.parseDailyWordJson(
+            """{"letter":"ب","word":"ببلی","ttsUrdu":"بَبْلی","english":"Babli","roman":"Babli","emoji":"🦜"}"""
+        )
+        assertEquals("ببلی", word?.wordUrdu)
+        assertEquals("بَبلی", word?.ttsUrdu)
+
+        val mismatchedWord = GeminiByoClient.parseDailyWordJson(
+            """{"letter":"ب","word":"ببلی","ttsUrdu":"مختلف لفظ","english":"Babli","roman":"Babli"}"""
+        )
+        assertEquals("ببلی", mismatchedWord?.ttsUrdu)
+
+        val sentence = GeminiByoClient.parseDailySentenceJson(
+            """{"urdu":"ببلی طوطا میٹھا آم کھاتا ہے۔","ttsUrdu":"بَبْلی طوطا میٹھا آم کھاتا ہے۔","english":"Babli parrot eats sweet mango.","roman":"Babli tota meetha aam khaata hai."}"""
+        )
+        assertEquals("ببلی طوطا میٹھا آم کھاتا ہے۔", sentence?.sentenceUrdu)
+        assertEquals("بَبلی طوطا میٹھا آم کھاتا ہے۔", sentence?.ttsUrdu)
     }
 }

@@ -86,14 +86,16 @@ data class GeneratedDailyWord(
     val wordUrdu: String,
     val english: String,
     val roman: String,
-    val emoji: String = "✨"
+    val emoji: String = "✨",
+    val ttsUrdu: String = wordUrdu
 )
 
 data class GeneratedDailySentence(
     val sentenceUrdu: String,
     val english: String,
     val roman: String,
-    val emoji: String = "✨"
+    val emoji: String = "✨",
+    val ttsUrdu: String = sentenceUrdu
 )
 
 /**
@@ -549,18 +551,18 @@ class GeminiByoClient {
         if (cleanKey.isBlank()) return@withContext null
         val avoidHint = avoidWords.takeLast(12).joinToString("، ")
         val prompt = buildString {
-            append("Generate ONE fresh, cheerful, child-safe Urdu Qaida vocabulary word (noun/object/animal/fruit/nature) for kids ages 4 to 10. ")
+            append("Generate ONE fresh, cheerful, child-safe Urdu Qaida vocabulary word (common noun/object/animal/fruit/nature; avoid ambiguous spellings or tongue-twisters) for kids ages 4 to 10. ")
             if (avoidHint.isNotBlank()) {
                 append("Avoid these words: $avoidHint. ")
             }
             append("Return ONLY raw JSON with keys: ")
-            append("{\"letter\":\"single first Urdu letter\",\"word\":\"single Urdu word\",\"english\":\"1-2 word English meaning\",\"roman\":\"simple Roman Urdu\",\"emoji\":\"single friendly emoji\"}. ")
+            append("{\"letter\":\"single first Urdu letter\",\"word\":\"clean Urdu word without diacritics\",\"ttsUrdu\":\"exact same Urdu word with short-vowel diacritics (zabar, zer, pesh, tashdeed) for accurate speech — NO sukun\",\"english\":\"1-2 word English meaning\",\"roman\":\"simple Roman Urdu\",\"emoji\":\"single friendly emoji\"}. ")
             append("No Devanagari script, no markdown, no extra text.")
         }
         val body = buildChatRequestBody(
             userPrompt = prompt,
             history = emptyList(),
-            maxOutputTokens = 140
+            maxOutputTokens = 180
         )
         for (model in activeChatModels().take(5)) {
             when (val res = executePost(model, cleanKey, body, timeoutMs = 10_000)) {
@@ -591,18 +593,18 @@ class GeminiByoClient {
         if (cleanKey.isBlank()) return@withContext null
         val avoidHint = avoidSentences.takeLast(8).joinToString(" | ")
         val prompt = buildString {
-            append("Generate ONE short, cheerful, child-safe Urdu sentence (4 to 7 easy words) for kids learning Urdu Qaida ages 4 to 10. ")
+            append("Generate ONE short, cheerful, child-safe Urdu sentence (4 to 7 easy everyday words; avoid confusing homographs or tongue-twisters) for kids learning Urdu Qaida ages 4 to 10. ")
             if (avoidHint.isNotBlank()) {
                 append("Avoid repeating: $avoidHint. ")
             }
             append("Return ONLY raw JSON with keys: ")
-            append("{\"urdu\":\"short Urdu sentence ending with ۔\",\"english\":\"simple English translation\",\"roman\":\"simple Roman Urdu\",\"emoji\":\"single friendly emoji\"}. ")
+            append("{\"urdu\":\"short clean Urdu sentence ending with ۔\",\"ttsUrdu\":\"exact same Urdu sentence with accurate short-vowel diacritics (zabar, zer, pesh, tashdeed) on short-vowel words so text-to-speech reads every syllable clearly — NO sukun\",\"english\":\"simple English translation\",\"roman\":\"simple Roman Urdu\",\"emoji\":\"single friendly emoji\"}. ")
             append("No Devanagari script, no markdown, no extra text.")
         }
         val body = buildChatRequestBody(
             userPrompt = prompt,
             history = emptyList(),
-            maxOutputTokens = 160
+            maxOutputTokens = 220
         )
         for (model in activeChatModels().take(5)) {
             when (val res = executePost(model, cleanKey, body, timeoutMs = 10_000)) {
@@ -1414,7 +1416,7 @@ class GeminiByoClient {
                     val zcr = crossings.toDouble() / (len - 1).coerceAtLeast(1)
                     framePos[validFrames] = pos
                     frameRms[validFrames] = rms
-                    frameGlitch[validFrames] = (clipped >= 3) || (rms >= 10500.0 && zcr >= 0.20)
+                    frameGlitch[validFrames] = (clipped >= 4) || (rms >= 13500.0 && zcr >= 0.30)
                     validFrames++
                     pos = end
                 }
@@ -1510,6 +1512,26 @@ class GeminiByoClient {
             }.getOrNull()
         }
 
+        private fun stripAerabForCompare(text: String): String {
+            return text
+                .replace(Regex("[\\u064B-\\u065F\\u0670]"), "")
+                .replace("۔", "")
+                .replace(Regex("\\s+"), " ")
+                .trim()
+        }
+
+        private fun resolveValidatedTtsUrdu(rawTts: String, fallbackPlain: String): String {
+            val trimmed = rawTts.trim()
+            if (trimmed.isBlank()) return fallbackPlain
+            if (checkLocalOutputSafety(trimmed) !is SafetyCheckResult.Safe) return fallbackPlain
+            val cleanTts = sanitizeReplyText(trimmed).replace("\u0652", "")
+            return if (stripAerabForCompare(cleanTts) == stripAerabForCompare(fallbackPlain)) {
+                cleanTts
+            } else {
+                fallbackPlain
+            }
+        }
+
         internal fun parseDailyWordJson(raw: String): GeneratedDailyWord? {
             val obj = extractJsonObject(raw) ?: return null
             val word = sanitizeReplyText(obj.optString("word"))
@@ -1524,12 +1546,15 @@ class GeminiByoClient {
             if (checkLocalOutputSafety(english) !is SafetyCheckResult.Safe) return null
             if (word.contains(' ') && word.split(' ').size > 2) return null
 
+            val ttsUrdu = resolveValidatedTtsUrdu(obj.optString("ttsUrdu"), word)
+
             return GeneratedDailyWord(
                 letterChar = letter,
                 wordUrdu = word,
                 english = english,
                 roman = roman.ifBlank { UrduPronunciationHelper.romanFallbackForWord(word) },
-                emoji = emoji
+                emoji = emoji,
+                ttsUrdu = ttsUrdu
             )
         }
 
@@ -1545,11 +1570,14 @@ class GeminiByoClient {
             if (checkLocalOutputSafety(english) !is SafetyCheckResult.Safe) return null
             if (urdu.length > 100) return null
 
+            val ttsUrdu = resolveValidatedTtsUrdu(obj.optString("ttsUrdu"), urdu)
+
             return GeneratedDailySentence(
                 sentenceUrdu = urdu,
                 english = english,
                 roman = roman.ifBlank { UrduPronunciationHelper.romanFallbackForWord(urdu) },
-                emoji = emoji
+                emoji = emoji,
+                ttsUrdu = ttsUrdu
             )
         }
 

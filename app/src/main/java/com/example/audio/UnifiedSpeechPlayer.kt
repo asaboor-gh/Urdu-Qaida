@@ -471,8 +471,8 @@ class UnifiedSpeechPlayer(
         var streamTrack: AudioTrack? = null
         var streamRateHz = 24_000
         var totalBytesWritten = 0L
-        var streamStartMs = 0L
         var streamFailed = false
+        val prebuffer = java.io.ByteArrayOutputStream()
 
         fun cleanupStreamTrack() {
             val track = streamTrack ?: return
@@ -491,8 +491,19 @@ class UnifiedSpeechPlayer(
                 if (!currentCoroutineContext().isActive || speechGeneration.get() != expectedGen) {
                     throw CancellationException("Stream playback superseded")
                 }
+                if (streamFailed) return@synthesizeUrduTtsStream
+
+                val bytesToWrite: ByteArray
                 if (streamTrack == null) {
                     streamRateHz = sampleRateHz
+                    prebuffer.write(chunk)
+                    val prebufferTargetBytes = ((sampleRateHz * 0.12).toInt() * 2).coerceAtLeast(2048)
+                    if (prebuffer.size() < prebufferTargetBytes) {
+                        return@synthesizeUrduTtsStream
+                    }
+                    bytesToWrite = prebuffer.toByteArray()
+                    prebuffer.reset()
+
                     val minBuffer = AudioTrack.getMinBufferSize(
                         sampleRateHz,
                         AudioFormat.CHANNEL_OUT_MONO,
@@ -512,7 +523,7 @@ class UnifiedSpeechPlayer(
                                 .setChannelMask(AudioFormat.CHANNEL_OUT_MONO)
                                 .build()
                         )
-                        .setBufferSizeInBytes(maxOf(minBuffer * 2, chunk.size))
+                        .setBufferSizeInBytes(maxOf(minBuffer * 3, bytesToWrite.size * 2))
                         .setTransferMode(AudioTrack.MODE_STREAM)
                         .build()
 
@@ -530,7 +541,6 @@ class UnifiedSpeechPlayer(
                     }
                     streamTrack = created
                     created.play()
-                    streamStartMs = System.currentTimeMillis()
                     _state.update {
                         it.copy(
                             isSpeaking = true,
@@ -540,11 +550,14 @@ class UnifiedSpeechPlayer(
                         )
                     }
                     onPlaybackStarted?.invoke()
+                } else {
+                    bytesToWrite = chunk
                 }
+
                 val track = streamTrack ?: return@synthesizeUrduTtsStream
                 var offset = 0
-                while (offset < chunk.size && currentCoroutineContext().isActive && speechGeneration.get() == expectedGen) {
-                    val written = track.write(chunk, offset, chunk.size - offset, AudioTrack.WRITE_BLOCKING)
+                while (offset < bytesToWrite.size && currentCoroutineContext().isActive && speechGeneration.get() == expectedGen) {
+                    val written = track.write(bytesToWrite, offset, bytesToWrite.size - offset, AudioTrack.WRITE_BLOCKING)
                     if (written <= 0) {
                         streamFailed = true
                         break
@@ -565,13 +578,29 @@ class UnifiedSpeechPlayer(
                     return false
                 }
                 cache.put(cacheKey, result.audio)
-                if (streamTrack != null && !streamFailed) {
+                val activeTrack = streamTrack
+                if (activeTrack != null && !streamFailed && totalBytesWritten > 0L) {
                     try {
-                        val totalDurationMs = ((totalBytesWritten / 2L) * 1000L / streamRateHz).coerceIn(100L, 60_000L)
-                        val elapsedMs = (System.currentTimeMillis() - streamStartMs).coerceAtLeast(0L)
-                        val remainingMs = (totalDurationMs - elapsedMs + 140L).coerceAtLeast(0L)
-                        if (remainingMs > 0L) {
-                            delay(remainingMs)
+                        val totalFrames = totalBytesWritten / 2L
+                        val expectedMs = (totalFrames * 1000L / streamRateHz).coerceIn(120L, 60_000L)
+                        val maxEndDeadlineMs = System.currentTimeMillis() + expectedMs + 2_500L
+                        var lastHead = -1L
+                        var stalledSinceMs = System.currentTimeMillis()
+                        while (currentCoroutineContext().isActive && speechGeneration.get() == expectedGen) {
+                            val head = activeTrack.playbackHeadPosition.toLong() and 0xFFFFFFFFL
+                            if (head >= totalFrames) break
+                            val now = System.currentTimeMillis()
+                            if (now >= maxEndDeadlineMs) break
+                            if (head != lastHead) {
+                                lastHead = head
+                                stalledSinceMs = now
+                            } else if (head > 0L && now - stalledSinceMs > 1_200L) {
+                                break
+                            }
+                            delay(25L)
+                        }
+                        if (currentCoroutineContext().isActive && speechGeneration.get() == expectedGen) {
+                            delay(80L)
                         }
                         true
                     } finally {
@@ -808,8 +837,21 @@ class UnifiedSpeechPlayer(
                     return false
                 }
                 track.play()
-                val durationMs = ((pcmBytes.size / 2L) * 1000L / sampleRateHz).coerceIn(250L, 25_000L)
-                delay(durationMs + 120L)
+                val totalFrames = pcmBytes.size / 2L
+                val durationMs = (totalFrames * 1000L / sampleRateHz).coerceIn(250L, 25_000L)
+                delay(durationMs)
+                val extraDeadline = System.currentTimeMillis() + 800L
+                while (currentCoroutineContext().isActive &&
+                    speechGeneration.get() == expectedGen &&
+                    System.currentTimeMillis() < extraDeadline
+                ) {
+                    val head = track.playbackHeadPosition.toLong() and 0xFFFFFFFFL
+                    if (head >= totalFrames) break
+                    delay(25L)
+                }
+                if (currentCoroutineContext().isActive && speechGeneration.get() == expectedGen) {
+                    delay(80L)
+                }
                 true
             } finally {
                 synchronized(trackLock) {

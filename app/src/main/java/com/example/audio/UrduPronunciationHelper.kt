@@ -433,7 +433,38 @@ object UrduPronunciationHelper {
         "پندرہ" to "پَندرہ",
         "سترہ" to "سَترہ",
         "اٹھارہ" to "اَٹھارہ",
-        "انیس" to "اُنّیس"
+        "انیس" to "اُنّیس",
+        // Unambiguous aerab for common AI-generated & chat words (zero collision with bundled manifest)
+        "ببلی" to "بَبلی",
+        "بلبل" to "بُلبُل",
+        "بسی" to "بَسی",
+        "بھیا" to "بھَیّا",
+        "گڑیا" to "گُڑیا",
+        "مٹھائی" to "مِٹھائی",
+        "بندر" to "بَندَر",
+        "موسم" to "مَوسَم",
+        "برتن" to "بَرتَن",
+        "تکیہ" to "تَکِیہ",
+        "کمرہ" to "کَمرہ",
+        "پتھر" to "پَتّھَر",
+        "شکر" to "شُکَر",
+        "نمک" to "نَمَک",
+        "مکھن" to "مَکّھَن",
+        "بجتا" to "بَجتا",
+        "بجتی" to "بَجتی",
+        "ہنستا" to "ہَنستا",
+        "ہنستی" to "ہَنستی",
+        "پھرتا" to "پھِرتا",
+        "پھرتی" to "پھِرتی",
+        "گھومتا" to "گھُومتا",
+        "گھومتی" to "گھُومتی",
+        "اٹھتا" to "اُٹھتا",
+        "اٹھتی" to "اُٹھتی",
+        "سمجھتا" to "سَمَجھتا",
+        "سمجھتی" to "سَمَجھتی",
+        "بتاتا" to "بَتاتا",
+        "بتاتی" to "بَتاتی",
+        "چمچم" to "چَمچَم"
     )
 
     private val romanWordMap: Map<String, String> = mapOf(
@@ -771,6 +802,8 @@ object UrduPronunciationHelper {
             .replace("\u200D", "")
             .replace("\u2066", "")
             .replace("\u2069", "")
+            .replace('\u0643', '\u06A9') // Arabic Kaf -> Urdu Kaf
+            .replace('\u064A', '\u06CC') // Arabic Yeh -> Urdu Choti Yay
             .replace(Regex("[«»•—–_←→|]"), " ")
             .replace(Regex("\\s+"), " ")
         return wordRegex.replace(cleaned) { match ->

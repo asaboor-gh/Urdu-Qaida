@@ -1,0 +1,131 @@
+<!DOCTYPE html>
+<html lang="ur" dir="rtl">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>اُردو قاعدہ</title>
+  <meta name="description" content="جماعت اول و دوم • ابتدائی اُردو نصاب — آف لائن اُردو قاعدہ">
+  <meta name="theme-color" content="#0F766E">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="default">
+  <meta name="apple-mobile-web-app-title" content="اُردو قاعدہ">
+  <link rel="manifest" href="./manifest.webmanifest?v=1">
+  <link rel="icon" type="image/png" href="./icons/icon-192.png">
+  <link rel="apple-touch-icon" href="./icons/icon-192.png">
+  <link rel="stylesheet" href="./styles.css?v=1">
+</head>
+<body>
+  <div id="app-shell" class="app-shell">
+    <!-- Top App Bar -->
+    <header class="top-bar" id="top-bar">
+      <div class="top-bar-inner">
+        <div class="top-bar-title-group">
+          <button type="button" id="btn-back-tracing" class="icon-btn hidden" aria-label="واپس">
+            <span aria-hidden="true">→</span>
+          </button>
+          <h1 id="top-bar-title" class="top-bar-title urdu">اُردو قاعدہ</h1>
+        </div>
+        <div class="top-bar-actions">
+          <span class="star-pill" id="top-star-pill" title="ستارے">
+            <span class="star-icon" aria-hidden="true">★</span>
+            <span id="top-star-count" class="latin-num">۰</span>
+          </span>
+          <button type="button" id="btn-aerab-toggle" class="chip-btn" aria-pressed="true" title="اعراب دکھائیں یا چھپائیں">
+            <span class="urdu">اعراب</span>
+          </button>
+          <button type="button" id="btn-sound-toggle" class="icon-btn" aria-pressed="true" aria-label="آواز">
+            <span id="sound-icon" aria-hidden="true">🔊</span>
+          </button>
+          <button type="button" id="btn-open-settings" class="icon-btn" aria-label="Voice and Parent Settings">
+            <span aria-hidden="true">⚙️</span>
+          </button>
+        </div>
+      </div>
+    </header>
+
+    <!-- Main Adaptive Shell (NavigationRail on wide screens + Main Content) -->
+    <div class="app-body">
+      <nav class="nav-rail" id="nav-rail" aria-label="اہم مینو">
+        <button type="button" class="nav-item active" data-route="home">
+          <span class="nav-icon" aria-hidden="true">🏠</span>
+          <span class="nav-label urdu">گھر</span>
+        </button>
+        <button type="button" class="nav-item" data-route="letters">
+          <span class="nav-icon" aria-hidden="true">📖</span>
+          <span class="nav-label urdu">حروف</span>
+        </button>
+        <button type="button" class="nav-item" data-route="reading">
+          <span class="nav-icon" aria-hidden="true">📚</span>
+          <span class="nav-label urdu">پڑھیں</span>
+        </button>
+        <button type="button" class="nav-item" data-route="library">
+          <span class="nav-icon" aria-hidden="true">🗂️</span>
+          <span class="nav-label urdu">خزانہ</span>
+        </button>
+        <button type="button" class="nav-item" data-route="practice">
+          <span class="nav-icon" aria-hidden="true">🎯</span>
+          <span class="nav-label urdu">مشق</span>
+        </button>
+      </nav>
+
+      <main id="app-main" class="app-main" tabindex="-1">
+        <div class="loading-state">
+          <div class="spinner" aria-hidden="true"></div>
+          <p class="urdu">اُردو قاعدہ کھل رہا ہے…</p>
+        </div>
+      </main>
+    </div>
+
+    <!-- Bottom Navigation Bar (Phones & Compact Windows) -->
+    <nav class="nav-bar" id="nav-bar" aria-label="اہم مینو">
+      <button type="button" class="nav-item active" data-route="home">
+        <span class="nav-icon" aria-hidden="true">🏠</span>
+        <span class="nav-label urdu">گھر</span>
+      </button>
+      <button type="button" class="nav-item" data-route="letters">
+        <span class="nav-icon" aria-hidden="true">📖</span>
+        <span class="nav-label urdu">حروف</span>
+      </button>
+      <button type="button" class="nav-item" data-route="reading">
+        <span class="nav-icon" aria-hidden="true">📚</span>
+        <span class="nav-label urdu">پڑھیں</span>
+      </button>
+      <button type="button" class="nav-item" data-route="library">
+        <span class="nav-icon" aria-hidden="true">🗂️</span>
+        <span class="nav-label urdu">خزانہ</span>
+      </button>
+      <button type="button" class="nav-item" data-route="practice">
+        <span class="nav-icon" aria-hidden="true">🎯</span>
+        <span class="nav-label urdu">مشق</span>
+      </button>
+    </nav>
+  </div>
+
+  <!-- Shabash Toast / Celebration -->
+  <div id="shabash-toast" class="shabash-toast hidden" role="status" aria-live="polite"></div>
+
+  <!-- Parent & Voice Settings Modal (Strict LTR English) -->
+  <div id="settings-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="settings-modal-title" dir="ltr" lang="en">
+    <div class="modal-sheet" id="settings-modal-content"></div>
+  </div>
+
+  <!-- Daily Screen Timer Break Overlay -->
+  <div id="timeup-overlay" class="timeup-overlay hidden" role="dialog" aria-modal="true">
+    <div class="timeup-card">
+      <div class="timeup-emoji" aria-hidden="true">🌙</div>
+      <h2 class="urdu">آج کا وقت پورا ہو گیا!</h2>
+      <p class="urdu">شاباش! آج آپ نے بہت اچھی اُردو سیکھی۔ اب تھوڑا آرام کریں اور آنکھوں کو سکون دیں۔</p>
+      <button type="button" id="btn-timeup-parent" class="primary-btn latin">Parent Settings</button>
+    </div>
+  </div>
+
+  <script defer src="./js/state.js?v=1"></script>
+  <script defer src="./js/audio.js?v=1"></script>
+  <script defer src="./js/ai.js?v=1"></script>
+  <script defer src="./js/tracing.js?v=1"></script>
+  <script defer src="./js/games.js?v=1"></script>
+  <script defer src="./js/screens.js?v=1"></script>
+  <script defer src="./js/settings.js?v=1"></script>
+  <script defer src="./js/app.js?v=1"></script>
+</body>
+</html>

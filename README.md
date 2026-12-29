@@ -1,6 +1,28 @@
-# Urdu Qaida (اُردو قاعدہ)
+# اُردو قاعدہ (Urdu Qaida)
 
-An interactive, RTL-first **Urdu Qaida** Android app built with Kotlin and Jetpack Compose (Material 3) for young learners (Grade 1–2 foundational Urdu curriculum). Features Nastaleeq typography, offline-first phonics and practice, a calligraphy tracing slate, moral stories with comprehension checks, interactive quiz games, a kid-safe **Gup Shup** chat tutor, and PIN-protected parent controls.
+- **Live Offline Web App (PWA):** [https://asaboor-gh.github.io/Urdu-Qaida/](https://asaboor-gh.github.io/Urdu-Qaida/)
+- **Latest Android APK:** [Download `Urdu-Qaida.apk` from GitHub Releases](https://github.com/asaboor-gh/Urdu-Qaida/releases/latest) *(also checkable anytime inside the Android app via **Voice & Parent Settings → Check for Updates**)*
+
+An interactive, RTL-first **اُردو قاعدہ (Urdu Qaida)** learning app for young learners (Grade 1–2 foundational Urdu curriculum), available as both a native **Android** app (Kotlin + Jetpack Compose Material 3) and a **1:1 Offline Progressive Web App (PWA)** built from the same single source of truth. Features **Mehr Nastaliq Web v2.0** typography, 1,017 bundled offline Urdu voice clips, a calligraphy tracing slate, moral stories with comprehension checks, 10 interactive practice games, a kid-safe **Gup Shup** chat tutor, and PIN-protected parent controls.
+
+## Install & Offline Mode (PWA)
+
+Open **[https://asaboor-gh.github.io/Urdu-Qaida/](https://asaboor-gh.github.io/Urdu-Qaida/)** on any phone, tablet, or computer:
+
+- **Android (Chrome):** Tap the browser menu (**⋮**) → **Add to Home screen** / **Install app** (or open **Settings** in the app and tap **Install App**).
+- **iPhone / iPad (Safari):** Tap the **Share** icon (`↑`) → **Add to Home Screen** → **Add**.
+- **Desktop (Chrome / Edge):** Click the **Install** icon in the address bar (or open **Settings → Install App**).
+- **100% Offline Audio & Lessons:** Inside the web app, open the **Voice & Settings** gear icon and tap **Save Offline** to cache all lessons, fonts, illustrations, and 1,017 Urdu audio clips in one tap for airplane/offline use.
+
+## One-Time GitHub Setup (CI/CD Automation)
+
+This repository includes three GitHub Actions workflows under `.github/workflows/`:
+1. **Deploy Offline PWA (`deploy_pwa.yml`)** — Exports `pwa/data/app_data.json` directly from the Kotlin curriculum, bundles fonts/images/audio via `scripts/build_pwa.py`, and publishes to GitHub Pages.
+   - *Setup:* In your GitHub repository, open **Settings → Pages → Build and deployment → Source** and select **GitHub Actions**.
+2. **Build & Publish Android APK (`build_android_apk.yml`)** — Auto-increments `versionCode`, builds `Urdu-Qaida.apk` + `version.json`, and updates the rolling `latest` GitHub Release.
+   - *Setup:* In **Settings → Secrets and variables → Actions**, add **`DEBUG_KEYSTORE_BASE64`** (base64 of your persistent `debug.keystore`), **or** add **`RELEASE_KEYSTORE_BASE64`**, **`STORE_PASSWORD`**, and **`KEY_PASSWORD`** (alias `upload`) so new APK releases install cleanly as updates over previous versions.
+3. **Bundle Offline Urdu Audio (`bundle_audio.yml`)** — *(Optional, manual trigger)* Regenerates any missing `.m4a` clips via Gemini TTS and commits them back.
+   - *Setup:* Add **`GEMINI_API_KEY`** under **Settings → Secrets and variables → Actions** if you want to run this workflow on GitHub.
 
 ## Features
 
@@ -72,7 +94,7 @@ app/src/main/java/com/example/
 **Prerequisites:** [Android Studio](https://developer.android.com/studio) (AGP 9.x / JDK 11+)
 
 1. Open the exported project root folder in Android Studio and let Gradle sync (no `google-services.json` or `.env` key is required; `googleServices.missing.passthrough=true` is already enabled).
-2. **Debug run:** Click **Run (▶)** on an emulator or device (`minSdk 24`, `targetSdk 36`, `versionCode 31`).
+2. **Debug run:** Click **Run (▶)** on an emulator or device (`minSdk 24`, `targetSdk 36`, local `versionCode 32`; CI builds auto-increment via `CI_VERSION_CODE` / `CI_VERSION_NAME`).
 3. **Signed Release APK / Play Store Bundle (minimal effort):**
    - **Recommended (Android Studio UI):** Open **Build → Generate Signed App Bundle / APK…**, choose **APK** (for direct install) or **Android App Bundle** (for Play Store), select your `.jks` keystore (or click **Create new…**), pick the **`release`** build variant, and click **Finish**. Android Studio signs the output directly without modifying `app/build.gradle.kts`.
    - **Or CLI / CI:** Export `KEYSTORE_PATH`, `STORE_PASSWORD`, and `KEY_PASSWORD` (alias `upload`), then run `./gradlew :app:assembleRelease` or `./gradlew :app:bundleRelease`.
@@ -133,7 +155,7 @@ Open the **Terminal** tab at the bottom of Android Studio and run:
 
 ## Permissions Used
 
-- `INTERNET` — Used only when a parent explicitly configures their own Gemini API key for Gup Shup chat or Gemini AI voice.
+- `INTERNET` — Used only when a parent explicitly configures their own Gemini API key for Gup Shup chat / Gemini AI voice, or taps **Check for Updates** to check the latest GitHub release.
 - `RECORD_AUDIO` — Requested at runtime only when a user taps the microphone for voice practice in Gup Shup.
 - `USE_BIOMETRIC` — Optional convenience unlock for parent settings.
 

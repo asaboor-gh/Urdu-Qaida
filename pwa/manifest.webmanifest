@@ -1,0 +1,28 @@
+{
+  "name": "اُردو قاعدہ",
+  "short_name": "اُردو قاعدہ",
+  "description": "جماعت اول و دوم • ابتدائی اُردو نصاب — آف لائن اُردو قاعدہ",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "any",
+  "dir": "rtl",
+  "lang": "ur",
+  "background_color": "#FFF9F0",
+  "theme_color": "#0F766E",
+  "categories": ["education", "kids"],
+  "icons": [
+    {
+      "src": "./icons/icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "./icons/icon-512.jpg",
+      "sizes": "512x512",
+      "type": "image/jpeg",
+      "purpose": "any"
+    }
+  ]
+}

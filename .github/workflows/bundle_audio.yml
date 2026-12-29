@@ -1,0 +1,74 @@
+name: Bundle Offline Urdu Audio
+
+on:
+  workflow_dispatch:
+    inputs:
+      refresh_manifest:
+        description: "Refresh scripts/qaida_audio_manifest.json from Kotlin curriculum first"
+        type: boolean
+        default: true
+      prune_orphans:
+        description: "Delete unused audio clips no longer in the manifest"
+        type: boolean
+        default: false
+
+permissions:
+  contents: write
+
+jobs:
+  bundle-audio:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Verify GEMINI_API_KEY secret
+        env:
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+        run: |
+          if [ -z "$GEMINI_API_KEY" ]; then
+            echo "::error::GEMINI_API_KEY repository secret is not set. Add it in Settings → Secrets and variables → Actions."
+            exit 1
+          fi
+
+      - name: Set up JDK 21
+        if: ${{ inputs.refresh_manifest }}
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+
+      - name: Set up Gradle
+        if: ${{ inputs.refresh_manifest }}
+        uses: gradle/actions/setup-gradle@v4
+
+      - name: Export audio manifest from Kotlin curriculum
+        if: ${{ inputs.refresh_manifest }}
+        run: ./gradlew :app:testDebugUnitTest --tests com.example.QaidaAudioManifestExporterTest
+
+      - name: Install ffmpeg
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq ffmpeg
+
+      - name: Generate missing bundled .m4a clips (skipping existing hashes)
+        env:
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+        run: |
+          ARGS="--batch"
+          if [ "${{ inputs.prune_orphans }}" = "true" ]; then
+            ARGS="$ARGS --prune"
+          fi
+          python3 scripts/generate_qaida_audio.py $ARGS
+
+      - name: Commit and push updated audio clips
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add app/src/main/assets/qaida_audio scripts/qaida_audio_manifest.json
+          if git diff --cached --quiet; then
+            echo "No new or updated audio clips to commit."
+          else
+            git commit -m "chore(audio): bundle missing offline Urdu audio clips"
+            git push
+          fi

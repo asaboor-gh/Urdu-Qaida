@@ -1,6 +1,8 @@
 package com.example.ui.components
 
 import android.app.Activity
+import android.content.Intent
+import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedVisibility
@@ -24,11 +26,14 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Cloud
 import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.Fingerprint
 import androidx.compose.material.icons.filled.Key
 import androidx.compose.material.icons.filled.Lock
+import androidx.compose.material.icons.automirrored.filled.OpenInNew
 import androidx.compose.material.icons.filled.LockOpen
 import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material.icons.filled.SystemUpdate
 import androidx.compose.material.icons.filled.Timer
 import androidx.compose.material.icons.filled.VerifiedUser
 import androidx.compose.material.icons.filled.Visibility
@@ -53,6 +58,7 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -70,16 +76,20 @@ import androidx.compose.ui.text.style.TextDirection
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.example.BuildConfig
 import com.example.audio.SpeechSpeed
 import com.example.audio.SpeechStatusInfo
 import com.example.data.ApiKeyConfig
 import com.example.data.AppTimerState
 import com.example.data.AppTimerStore
+import com.example.data.AppUpdateCheckResult
+import com.example.data.GitHubUpdateChecker
 import com.example.data.PinChangeResult
 import com.example.data.PinVerifyResult
 import androidx.compose.foundation.isSystemInDarkTheme
 import com.example.data.SecureApiKeyStore
 import com.example.ui.theme.qaidaSuccessAccent
+import kotlinx.coroutines.launch
 
 private fun SpeechSpeed.englishLabel(): String = when (this) {
     SpeechSpeed.SLOW -> "Slow"
@@ -147,6 +157,12 @@ fun ParentApiKeyDialog(
     var confirmNewPinInput by rememberSaveable { mutableStateOf("") }
     var changePinMessage by remember { mutableStateOf<String?>(null) }
     var changePinSuccess by remember { mutableStateOf(false) }
+
+    // In-app GitHub APK update check state (zero extra permissions; opens allowlisted GitHub URL)
+    val updateScope = rememberCoroutineScope()
+    var isCheckingUpdate by remember { mutableStateOf(false) }
+    var updateCheckResult by remember { mutableStateOf<AppUpdateCheckResult?>(null) }
+    var updateLinkError by remember { mutableStateOf<String?>(null) }
 
     val isDark = isSystemInDarkTheme()
     val successColor = qaidaSuccessAccent(isDark)
@@ -305,6 +321,215 @@ fun ParentApiKeyDialog(
                                         .weight(1f)
                                         .heightIn(min = 48.dp)
                                         .testTag("speech_speed_${preset.name.lowercase()}")
+                                )
+                            }
+                        }
+                    }
+
+                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+
+                    // App Updates Card (rate-limit-free GitHub release check; opens allowlisted browser URL)
+                    Surface(
+                        shape = RoundedCornerShape(14.dp),
+                        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f),
+                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("app_updates_card")
+                    ) {
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(12.dp),
+                            verticalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Filled.SystemUpdate,
+                                    contentDescription = null,
+                                    tint = MaterialTheme.colorScheme.primary,
+                                    modifier = Modifier.size(20.dp)
+                                )
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(
+                                        text = "App Updates",
+                                        style = MaterialTheme.typography.titleSmall,
+                                        fontWeight = FontWeight.Bold,
+                                        color = MaterialTheme.colorScheme.onSurface
+                                    )
+                                    Text(
+                                        text = "Installed: v${BuildConfig.VERSION_NAME} (code ${BuildConfig.VERSION_CODE})",
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                }
+                            }
+
+                            OutlinedButton(
+                                onClick = {
+                                    if (!isCheckingUpdate) {
+                                        isCheckingUpdate = true
+                                        updateLinkError = null
+                                        updateScope.launch {
+                                            updateCheckResult = GitHubUpdateChecker.checkForUpdate()
+                                            isCheckingUpdate = false
+                                        }
+                                    }
+                                },
+                                enabled = !isCheckingUpdate,
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .heightIn(min = 48.dp)
+                                    .testTag("check_app_updates_button")
+                            ) {
+                                if (isCheckingUpdate) {
+                                    CircularProgressIndicator(
+                                        modifier = Modifier.size(18.dp),
+                                        strokeWidth = 2.dp
+                                    )
+                                    Spacer(modifier = Modifier.width(8.dp))
+                                    Text(
+                                        text = "Checking GitHub...",
+                                        style = MaterialTheme.typography.labelLarge
+                                    )
+                                } else {
+                                    Icon(
+                                        imageVector = Icons.Filled.Refresh,
+                                        contentDescription = null,
+                                        modifier = Modifier.size(18.dp)
+                                    )
+                                    Spacer(modifier = Modifier.width(8.dp))
+                                    Text(
+                                        text = "Check for Updates",
+                                        style = MaterialTheme.typography.labelLarge,
+                                        fontWeight = FontWeight.Bold
+                                    )
+                                }
+                            }
+
+                            when (val res = updateCheckResult) {
+                                is AppUpdateCheckResult.UpToDate -> {
+                                    Text(
+                                        text = "You're up to date (latest: v${res.latestVersionName}).",
+                                        style = MaterialTheme.typography.bodySmall,
+                                        fontWeight = FontWeight.Medium,
+                                        color = successColor,
+                                        modifier = Modifier.testTag("update_status_up_to_date")
+                                    )
+                                }
+                                is AppUpdateCheckResult.UpdateAvailable -> {
+                                    val sizeLabel = GitHubUpdateChecker.formatApkSize(res.apkSizeBytes)
+                                    val versionMeta = buildString {
+                                        append("New version v${res.latestVersionName}")
+                                        if (res.latestVersionCode != null) {
+                                            append(" (code ${res.latestVersionCode})")
+                                        }
+                                        if (sizeLabel.isNotBlank()) {
+                                            append(" • $sizeLabel")
+                                        }
+                                    }
+                                    Text(
+                                        text = versionMeta,
+                                        style = MaterialTheme.typography.bodySmall,
+                                        fontWeight = FontWeight.Bold,
+                                        color = MaterialTheme.colorScheme.primary,
+                                        modifier = Modifier.testTag("update_status_available")
+                                    )
+                                    if (res.notes.isNotBlank()) {
+                                        Text(
+                                            text = res.notes,
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                            lineHeight = 17.sp
+                                        )
+                                    }
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                    ) {
+                                        Button(
+                                            onClick = {
+                                                if (GitHubUpdateChecker.isAllowedGitHubUrl(res.apkUrl)) {
+                                                    runCatching {
+                                                        val intent = Intent(Intent.ACTION_VIEW, Uri.parse(res.apkUrl))
+                                                            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                                                        context.startActivity(intent)
+                                                    }.onFailure {
+                                                        updateLinkError = "No browser app found to open download link."
+                                                    }
+                                                } else {
+                                                    updateLinkError = "Blocked untrusted download link."
+                                                }
+                                            },
+                                            modifier = Modifier
+                                                .weight(1f)
+                                                .heightIn(min = 48.dp)
+                                                .testTag("download_apk_update_button")
+                                        ) {
+                                            Icon(
+                                                imageVector = Icons.Filled.Download,
+                                                contentDescription = null,
+                                                modifier = Modifier.size(18.dp)
+                                            )
+                                            Spacer(modifier = Modifier.width(6.dp))
+                                            Text(
+                                                text = "Download APK",
+                                                style = MaterialTheme.typography.labelMedium,
+                                                fontWeight = FontWeight.Bold
+                                            )
+                                        }
+                                        OutlinedButton(
+                                            onClick = {
+                                                if (GitHubUpdateChecker.isAllowedGitHubUrl(res.releaseUrl)) {
+                                                    runCatching {
+                                                        val intent = Intent(Intent.ACTION_VIEW, Uri.parse(res.releaseUrl))
+                                                            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                                                        context.startActivity(intent)
+                                                    }.onFailure {
+                                                        updateLinkError = "No browser app found to open release notes."
+                                                    }
+                                                } else {
+                                                    updateLinkError = "Blocked untrusted release link."
+                                                }
+                                            },
+                                            modifier = Modifier
+                                                .weight(1f)
+                                                .heightIn(min = 48.dp)
+                                                .testTag("open_release_notes_button")
+                                        ) {
+                                            Icon(
+                                                imageVector = Icons.AutoMirrored.Filled.OpenInNew,
+                                                contentDescription = null,
+                                                modifier = Modifier.size(16.dp)
+                                            )
+                                            Spacer(modifier = Modifier.width(6.dp))
+                                            Text(
+                                                text = "Release Notes",
+                                                style = MaterialTheme.typography.labelMedium
+                                            )
+                                        }
+                                    }
+                                }
+                                is AppUpdateCheckResult.Error -> {
+                                    Text(
+                                        text = res.message,
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.error,
+                                        modifier = Modifier.testTag("update_status_error")
+                                    )
+                                }
+                                null -> Unit
+                            }
+
+                            updateLinkError?.let { err ->
+                                Text(
+                                    text = err,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.error
                                 )
                             }
                         }

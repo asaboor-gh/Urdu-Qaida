@@ -3,7 +3,7 @@
 window.Qaida = window.Qaida || {};
 
 (function (ns) {
-  const { el } = ns.util;
+  const { el, mdIcon } = ns.util;
   const SWATCHES = ['#0F766E', '#1E293B', '#E11D48', '#D97706', '#1E88E5', '#8E24AA'];
   const SHAPE_MODES = [
     { id: 'FULL', label: 'پورا' },
@@ -84,22 +84,20 @@ window.Qaida = window.Qaida || {};
       el('button', {
         type: 'button',
         className: `pill-chip urdu${ns.state.tracingSlantedQalam ? ' active' : ''}`,
-        text: ns.state.tracingSlantedQalam ? '✒️ خطاطی قلم' : '🖍️ سادہ قلم',
         onClick: () => {
           ns.state.tracingSlantedQalam = !ns.state.tracingSlantedQalam;
           ns.audio.playMarimba(4);
           rerender();
         }
-      }),
+      }, [mdIcon('draw', 16), el('span', { text: ns.state.tracingSlantedQalam ? 'خطاطی قلم' : 'سادہ قلم' })]),
       el('button', {
         type: 'button',
         className: `pill-chip urdu${ns.state.tracingShowGuide ? ' active' : ''}`,
-        text: '👁️ مدد',
         onClick: () => {
           ns.state.tracingShowGuide = !ns.state.tracingShowGuide;
           rerender();
         }
-      })
+      }, [mdIcon('visibility', 16), el('span', { text: 'مدد' })])
     ]);
     wrap.appendChild(modeRow);
 
@@ -127,31 +125,27 @@ window.Qaida = window.Qaida || {};
         el('button', {
           type: 'button',
           className: 'secondary-btn urdu',
-          text: '🔊 سنیں',
           onClick: () => ns.audio.speak({ audioHash: letter.defaultAudioHash, text: letter.nameUrdu, noteIndex: 3 })
-        }),
+        }, [mdIcon('volume_up', 18), el('span', { text: 'سنیں' })]),
         el('button', {
           type: 'button',
           className: 'secondary-btn urdu',
-          text: '↩️ واپس',
           onClick: () => {
             strokes.pop();
             redrawCanvas();
           }
-        }),
+        }, [mdIcon('undo', 18), el('span', { text: 'واپس' })]),
         el('button', {
           type: 'button',
           className: 'secondary-btn urdu',
-          text: '🧹 صاف',
           onClick: () => {
             strokes = [];
             redrawCanvas();
           }
-        }),
+        }, [mdIcon('delete', 18), el('span', { text: 'صاف' })]),
         el('button', {
           type: 'button',
           className: 'primary-btn urdu',
-          text: isTraced ? '★ ستارہ مل گیا!' : '★ میں نے لکھ لیا!',
           onClick: () => {
             ns.util.markUnique('tracedLetters', letter.id);
             ns.util.markUnique('learnedLetters', letter.id);
@@ -159,7 +153,7 @@ window.Qaida = window.Qaida || {};
             ns.app.updateChrome();
             rerender();
           }
-        })
+        }, [mdIcon(isTraced ? 'check_circle' : 'star', 18), el('span', { text: isTraced ? 'ستارہ مل گیا!' : 'میں نے لکھ لیا!' })])
       ])
     ]);
     wrap.appendChild(tools);

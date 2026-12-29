@@ -3,7 +3,7 @@
 window.Qaida = window.Qaida || {};
 
 (function (ns) {
-  const { el, visualNode, shapeSvg, pickText, toUrduDigits, formatUrduFraction } = ns.util;
+  const { el, mdIcon, visualNode, shapeSvg, pickText, toUrduDigits, formatUrduFraction } = ns.util;
 
   // Jorh-Torh runtime state
   let jorhState = { index: 0, isTorh: false, tiles: [], selected: [], solved: false, hintedUid: null };
@@ -40,43 +40,48 @@ window.Qaida = window.Qaida || {};
 
     const wrap = el('div', { className: 'section-stack' });
 
-    // 1. Hero Banner
+    // 1. Hero Banner (1:1 Android HomeScreen)
     wrap.appendChild(
       el('section', { className: 'hero-banner' }, [
         el('img', { src: './assets/img_qaida_hero.jpg', alt: d.meta.appName, className: 'hero-bg' }),
         el('div', { className: 'hero-scrim' }),
         el('div', { className: 'hero-content' }, [
-          el('div', {}, [
+          el('div', { className: 'hero-text-col' }, [
             el('h2', { className: 'hero-title urdu', text: 'میرا پیارا اُردو قاعدہ' }),
             el('p', { className: 'hero-subtitle urdu', text: d.meta.subtitle })
           ]),
           el('button', {
             type: 'button',
-            className: 'hero-cta urdu',
-            text: '▶ شروع کریں',
+            className: 'hero-cta',
             onClick: () => {
               ns.state.lettersTab = 0;
               ns.app.navigate('letters');
             }
-          })
+          }, [
+            mdIcon('play_arrow', 16),
+            el('span', { className: 'urdu', text: 'شروع کریں' })
+          ])
         ])
       ])
     );
 
-    // 2. Daily Word & Daily Sentence (2-column on wide screens)
+    // 2. Daily Word & Daily Sentence (1:1 Android HomeScreen cards)
+    const wordAccent = wordPair.letter.color;
     const dailyWordCard = el('div', {
-      className: 'card',
-      style: { borderColor: `${wordPair.letter.color}66` }
+      className: 'daily-card',
+      style: {
+        background: `color-mix(in srgb, ${wordAccent} 10%, var(--surface))`,
+        borderColor: `color-mix(in srgb, ${wordAccent} 40%, transparent)`
+      }
     }, [
       el('div', { className: 'daily-header' }, [
-        el('span', { className: 'daily-label urdu', text: aiWord ? 'آج کا لفظ • ✨ نیا' : 'آج کا لفظ', style: { color: wordPair.letter.color } }),
+        el('span', { className: 'daily-label urdu', text: aiWord ? 'آج کا لفظ • نیا' : 'آج کا لفظ', style: { color: wordAccent } }),
         el('div', { className: 'daily-actions' }, [
           hasKey ? el('button', {
             type: 'button',
-            className: 'icon-btn',
-            'aria-label': 'Generate daily word with Gemini',
+            className: 'circle-icon-btn',
+            'aria-label': 'Gemini سے نیا لفظ بنائیں',
             disabled: ns.state.isGeneratingWord,
-            text: ns.state.isGeneratingWord ? '⏳' : '✨',
             onClick: async () => {
               ns.state.isGeneratingWord = true;
               ns.state.dailyNoticeUrdu = null;
@@ -93,18 +98,27 @@ window.Qaida = window.Qaida || {};
               }
               rerender();
             }
-          }) : null,
+          }, [
+            el('span', {
+              className: 'circle-icon-inner',
+              style: { backgroundColor: `color-mix(in srgb, ${wordAccent} 16%, transparent)`, color: wordAccent }
+            }, [mdIcon('auto_awesome', 18)])
+          ]) : null,
           el('button', {
             type: 'button',
-            className: 'icon-btn',
+            className: 'circle-icon-btn',
             'aria-label': 'نیا لفظ',
-            text: '🔀',
             onClick: () => {
               ns.state.activeGeneratedWord = null;
               ns.state.homeWordIndex = (ns.state.homeWordIndex + 1 + Math.floor(Math.random() * 7)) % allWordPairs.length;
               rerender();
             }
-          })
+          }, [
+            el('span', {
+              className: 'circle-icon-inner',
+              style: { backgroundColor: `color-mix(in srgb, ${wordAccent} 14%, transparent)`, color: wordAccent }
+            }, [mdIcon('shuffle', 18)])
+          ])
         ])
       ]),
       el('div', {
@@ -118,35 +132,34 @@ window.Qaida = window.Qaida || {};
           }
         }
       }, [
-        el('div', {}, [
+        el('div', { className: 'daily-text-col' }, [
           el('p', {
             className: 'daily-word-big urdu',
             text: aiWord ? aiWord.wordUrdu : pickText(wordPair.word.urdu, wordPair.word.aerab),
-            style: { color: wordPair.letter.color }
+            style: { color: wordAccent }
           }),
-          el('div', { className: 'latin text-muted', text: aiWord ? aiWord.english : wordPair.word.english })
+          el('div', { className: 'daily-english', text: aiWord ? aiWord.english : wordPair.word.english })
         ]),
-        el('div', { className: 'flex-row' }, [
-          visualNode(aiWord ? null : wordPair.word.iconKey, aiWord ? aiWord.emoji : wordPair.word.emoji, '', 34),
+        el('div', { className: 'flex-row', style: { gap: '8px', flexShrink: '0' } }, [
+          visualNode(aiWord ? null : wordPair.word.iconKey, aiWord ? aiWord.emoji : wordPair.word.emoji, '', 32),
           el('div', {
             className: 'daily-letter-badge urdu',
             text: aiWord ? aiWord.letterChar : wordPair.letter.char,
-            style: { backgroundColor: wordPair.letter.color }
+            style: { backgroundColor: wordAccent }
           })
         ])
       ])
     ]);
 
-    const dailySentenceCard = el('div', { className: 'card card-mint' }, [
+    const dailySentenceCard = el('div', { className: 'daily-card card-mint' }, [
       el('div', { className: 'daily-header' }, [
-        el('span', { className: 'daily-label urdu', text: ns.state.activeGeneratedSentence ? 'آج کا آسان جملہ • ✨ نیا' : 'آج کا آسان جملہ', style: { color: 'var(--mint-title)' } }),
+        el('span', { className: 'daily-label urdu', text: ns.state.activeGeneratedSentence ? 'آج کا آسان جملہ • نیا' : 'آج کا آسان جملہ', style: { color: 'var(--mint-title)' } }),
         el('div', { className: 'daily-actions' }, [
           hasKey ? el('button', {
             type: 'button',
-            className: 'icon-btn',
-            'aria-label': 'Generate daily sentence with Gemini',
+            className: 'circle-icon-btn',
+            'aria-label': 'Gemini سے نیا جملہ بنائیں',
             disabled: ns.state.isGeneratingSentence,
-            text: ns.state.isGeneratingSentence ? '⏳' : '✨',
             onClick: async () => {
               ns.state.isGeneratingSentence = true;
               ns.state.dailyNoticeUrdu = null;
@@ -163,33 +176,48 @@ window.Qaida = window.Qaida || {};
               }
               rerender();
             }
-          }) : null,
+          }, [
+            el('span', {
+              className: 'circle-icon-inner',
+              style: { backgroundColor: 'color-mix(in srgb, var(--mint-title) 16%, transparent)', color: 'var(--mint-title)' }
+            }, [mdIcon('auto_awesome', 18)])
+          ]) : null,
           el('button', {
             type: 'button',
-            className: 'icon-btn',
+            className: 'circle-icon-btn',
             'aria-label': 'نیا جملہ',
-            text: '🔀',
             onClick: () => {
               ns.state.activeGeneratedSentence = null;
               ns.state.homeSentenceIndex = (ns.state.homeSentenceIndex + 1 + Math.floor(Math.random() * 5)) % d.sentences.length;
               rerender();
             }
-          }),
-          el('button', {
-            type: 'button',
-            className: 'icon-btn',
-            'aria-label': 'جملہ سنیں',
-            text: '🔊',
-            onClick: () => ns.audio.speak({ audioHash: sentence.audioHash, text: sentence.sentenceUrdu, noteIndex: 4, allowGemini: !sentence.audioHash })
-          })
+          }, [
+            el('span', {
+              className: 'circle-icon-inner',
+              style: { backgroundColor: 'color-mix(in srgb, var(--mint-title) 14%, transparent)', color: 'var(--mint-title)' }
+            }, [mdIcon('shuffle', 18)])
+          ])
         ])
       ]),
-      el('div', {
-        style: { cursor: 'pointer', marginTop: '4px' },
-        onClick: () => ns.audio.speak({ audioHash: sentence.audioHash, text: sentence.sentenceUrdu, noteIndex: 4, allowGemini: !sentence.audioHash })
-      }, [
-        el('div', { className: 'urdu', text: `${sentence.emoji ? sentence.emoji + ' ' : ''}${pickText(sentence.sentenceUrdu, sentence.sentenceAerab)}`, style: { fontSize: '1.22rem', fontWeight: '700', color: 'var(--mint-body)' } }),
-        el('div', { className: 'latin text-muted', text: sentence.english, style: { fontSize: '0.86rem' } })
+      el('div', { className: 'daily-body' }, [
+        el('div', {
+          className: 'daily-text-col',
+          style: { cursor: 'pointer' },
+          onClick: () => ns.audio.speak({ audioHash: sentence.audioHash, text: sentence.sentenceUrdu, noteIndex: 4, allowGemini: !sentence.audioHash })
+        }, [
+          el('div', { className: 'daily-sentence-row' }, [
+            el('p', { className: 'daily-sentence-text urdu', text: pickText(sentence.sentenceUrdu, sentence.sentenceAerab) }),
+            sentence.iconKey || sentence.emoji ? visualNode(sentence.iconKey, sentence.emoji, '', 24) : null
+          ]),
+          el('div', { className: 'daily-english', text: sentence.english, style: { color: 'var(--mint-body)', opacity: '0.85' } })
+        ]),
+        el('button', {
+          type: 'button',
+          className: 'speak-circle-btn',
+          'aria-label': 'جملہ سنیں',
+          style: { backgroundColor: 'color-mix(in srgb, var(--mint-title) 16%, transparent)', color: 'var(--mint-title)' },
+          onClick: () => ns.audio.speak({ audioHash: sentence.audioHash, text: sentence.sentenceUrdu, noteIndex: 4, allowGemini: !sentence.audioHash })
+        }, [mdIcon('volume_up', 22)])
       ])
     ]);
 
@@ -203,14 +231,14 @@ window.Qaida = window.Qaida || {};
     const nextMilestone = (Math.floor(stars / 10) + 1) * 10;
     const pct = Math.max(5, ((stars % 10) / 10) * 100);
     wrap.appendChild(
-      el('section', { className: 'card section-stack' }, [
-        el('div', { className: 'flex-row' }, [
-          el('span', { className: 'star-icon', text: '★' }),
-          el('strong', { className: 'latin-num', text: formatUrduFraction(stars, nextMilestone) }),
+      el('section', { className: 'card section-stack', style: { gap: '10px', padding: '12px' } }, [
+        el('div', { className: 'flex-row', style: { gap: '8px' } }, [
+          mdIcon('star', 20, 'star-svg'),
+          el('strong', { className: 'urdu', text: formatUrduFraction(stars, nextMilestone), style: { fontSize: '0.96rem', lineHeight: '1.3' } }),
           el('div', { className: 'progress-bar-track' }, [
             el('div', { className: 'progress-bar-fill', style: { width: `${pct}%` } })
           ]),
-          el('span', { className: 'urdu text-muted', text: 'اگلا انعام', style: { fontSize: '0.85rem' } })
+          el('span', { className: 'urdu text-muted', text: 'اگلا انعام', style: { fontSize: '0.82rem', whiteSpace: 'nowrap' } })
         ]),
         el('div', { className: 'grid-stats' }, [
           statPill('سیکھے حروف', formatUrduFraction(p.learnedLetters.length, d.letters.length), '#0F766E'),
@@ -221,47 +249,67 @@ window.Qaida = window.Qaida || {};
       ])
     );
 
-    // 4. Quick Practice Strip
+    // 4. Quick Practice Strip (1:1 Android pastel tinted chips)
     const quickModes = [
-      ['WORD_PAIRS', '🧩 الفاظ کے جوڑے'],
-      ['HAM_AWAAZ', '🎵 ہم آواز'],
-      ['MISSING_LETTER', '✏️ خالی جگہ'],
-      ['MEMORY_MATCH', '🃏 جوڑا ملائیں'],
-      ['SENTENCE_BUILDER', '🧱 جملہ بنائیں'],
-      ['CATEGORY_SORT', '🧺 ٹوکری چھانٹیں'],
-      ['COUNT_AND_PICK', '🔢 گنو اور چنو'],
-      ['SHARARTI_NAU', '🔤 آگے نہ جڑنے والے']
+      ['WORD_PAIRS', '🧩', 'الفاظ کے جوڑے', '#8E24AA'],
+      ['HAM_AWAAZ', '🎵', 'ہم آواز', '#1E88E5'],
+      ['MISSING_LETTER', '✏️', 'خالی جگہ', '#E11D48'],
+      ['MEMORY_MATCH', '🃏', 'جوڑا ملائیں', '#16A34A'],
+      ['SENTENCE_BUILDER', '🧱', 'جملہ بنائیں', '#0D9488'],
+      ['CATEGORY_SORT', '🧺', 'ٹوکری چھانٹیں', '#EA580C'],
+      ['COUNT_AND_PICK', '🔢', 'گنو اور چنو', '#7C3AED'],
+      ['SHARARTI_NAU', '🔤', 'آگے نہ جڑنے والے', '#D97706']
     ];
     wrap.appendChild(
-      el('div', { className: 'chip-row' }, quickModes.map(([id, label]) =>
+      el('div', { className: 'chip-row' }, quickModes.map(([id, emoji, label, accent]) =>
         el('button', {
           type: 'button',
-          className: 'pill-chip urdu',
-          text: label,
+          className: 'pill-chip',
+          style: {
+            backgroundColor: `color-mix(in srgb, ${accent} 12%, transparent)`,
+            borderColor: `color-mix(in srgb, ${accent} 45%, transparent)`,
+            color: accent
+          },
           onClick: () => {
             ns.state.practiceTab = 0;
             ns.games.selectQuizMode(id);
             ns.app.navigate('practice');
           }
-        })
+        }, [
+          el('span', { text: emoji, 'aria-hidden': 'true' }),
+          el('span', { className: 'urdu', text: label })
+        ])
       ))
     );
 
-    // 5. Learning Garden 6-Tile Grid
+    // 5. Learning Garden 6-Tile Grid (1:1 Android ModuleTile with Material 3 SVG Icons)
     const tiles = [
-      { title: 'حروف اور آوازیں', sub: 'حروفِ تہجی، بھاری حروف، حرکات و عِلّت', icon: '📖', color: '#0F766E', go: () => { ns.state.lettersTab = 0; ns.app.navigate('letters'); } },
-      { title: 'پڑھیں اور کہانیاں', sub: `جوڑ توڑ، جملے و ${toUrduDigits(d.stories.length)} کہانیاں`, icon: '📚', color: '#16A34A', go: () => { ns.state.readingTab = 0; ns.app.navigate('reading'); } },
-      { title: 'بنیادی خزانہ', sub: 'گنتی ۱-۲۰، اشکال، رنگ، الفاظ اور آداب', icon: '🗂️', color: '#D97706', go: () => { ns.state.libraryFilter = null; ns.app.navigate('library'); } },
-      { title: 'کھیل اور مشق', sub: 'آواز، جوڑے، گنتی اور جملے بنانے کے کھیل', icon: '🎯', color: '#1E88E5', go: () => { ns.state.practiceTab = 0; ns.app.navigate('practice'); } },
-      { title: 'گپ شپ', sub: 'محفوظ اُردو بات چیت اور تلفظ مشق', icon: '🦜', color: '#8E24AA', go: () => { ns.state.practiceTab = 1; ns.app.navigate('practice'); } },
-      { title: 'لکھائی کی تختی', sub: 'پورا حرف اور آدھی اشکال لکھیں', icon: '✒️', color: '#E11D48', go: () => { ns.app.navigate('tracing'); } }
+      { title: 'حروف اور آوازیں', sub: 'حروفِ تہجی، بھاری حروف، حرکات و عِلّت', icon: 'menu_book', color: '#0F766E', go: () => { ns.state.lettersTab = 0; ns.app.navigate('letters'); } },
+      { title: 'پڑھیں اور کہانیاں', sub: `جوڑ توڑ، جملے و ${toUrduDigits(d.stories.length)} کہانیاں`, icon: 'auto_stories', color: '#16A34A', go: () => { ns.state.readingTab = 0; ns.app.navigate('reading'); } },
+      { title: 'بنیادی خزانہ', sub: 'گنتی ۱-۲۰، اشکال، رنگ، الفاظ اور آداب', icon: 'collections_bookmark', color: '#D97706', go: () => { ns.state.libraryFilter = null; ns.app.navigate('library'); } },
+      { title: 'کھیل اور مشق', sub: 'آواز، جوڑے، گنتی اور جملے بنانے کے کھیل', icon: 'quiz', color: '#1E88E5', go: () => { ns.state.practiceTab = 0; ns.app.navigate('practice'); } },
+      { title: 'گپ شپ', sub: 'محفوظ اُردو بات چیت اور تلفظ مشق', icon: 'chat', color: '#8E24AA', go: () => { ns.state.practiceTab = 1; ns.app.navigate('practice'); } },
+      { title: 'لکھائی کی تختی', sub: 'پورا حرف اور آدھی اشکال لکھیں', icon: 'draw', color: '#E11D48', go: () => { ns.app.navigate('tracing'); } }
     ];
     wrap.appendChild(
       el('div', { className: 'grid-modules' }, tiles.map((t) =>
-        el('button', { type: 'button', className: 'module-tile', onClick: t.go }, [
-          el('div', { className: 'module-icon-badge', text: t.icon, style: { backgroundColor: `${t.color}22` } }),
-          el('div', { className: 'urdu', text: t.title, style: { fontWeight: '700', fontSize: '1.08rem', color: t.color } }),
-          el('div', { className: 'urdu text-muted', text: t.sub, style: { fontSize: '0.84rem' } })
+        el('button', {
+          type: 'button',
+          className: 'module-tile',
+          style: { borderColor: `color-mix(in srgb, ${t.color} 40%, transparent)` },
+          onClick: t.go
+        }, [
+          el('div', { className: 'module-tile-top' }, [
+            el('div', {
+              className: 'module-icon-badge',
+              style: { backgroundColor: `color-mix(in srgb, ${t.color} 16%, var(--surface))`, color: t.color }
+            }, [mdIcon(t.icon, 22)]),
+            el('span', { style: { color: t.color, opacity: '0.5', display: 'inline-flex' } }, [mdIcon('auto_awesome', 16)])
+          ]),
+          el('div', { className: 'module-tile-body' }, [
+            el('div', { className: 'urdu', text: t.title, style: { fontWeight: '700', fontSize: '1.12rem', color: t.color, lineHeight: '1.45' } }),
+            el('div', { className: 'urdu text-muted', text: t.sub, style: { fontSize: '0.82rem', lineHeight: '1.45' } })
+          ])
         ])
       ))
     );
@@ -270,8 +318,14 @@ window.Qaida = window.Qaida || {};
   }
 
   function statPill(label, val, color) {
-    return el('div', { className: 'stat-pill' }, [
-      el('div', { className: 'stat-pill-val latin-num', text: val, style: { color } }),
+    return el('div', {
+      className: 'stat-pill',
+      style: {
+        backgroundColor: `color-mix(in srgb, ${color} 12%, var(--surface))`,
+        borderColor: `color-mix(in srgb, ${color} 35%, transparent)`
+      }
+    }, [
+      el('div', { className: 'stat-pill-val urdu', text: val, style: { color } }),
       el('div', { className: 'stat-pill-label urdu', text: label })
     ]);
   }
@@ -412,26 +466,23 @@ window.Qaida = window.Qaida || {};
               el('button', {
                 type: 'button',
                 className: 'primary-btn urdu',
-                text: '🔊 حرف سنیں',
                 onClick: () => ns.audio.speak({ audioHash: letter.defaultAudioHash, text: letter.nameUrdu, noteIndex: idx })
-              }),
+              }, [mdIcon('volume_up', 18), el('span', { text: 'حرف سنیں' })]),
               el('button', {
                 type: 'button',
                 className: 'secondary-btn urdu',
-                text: '🎵 آواز سنیں',
                 onClick: () => ns.audio.speak({ audioHash: letter.phonicAudioHash, text: letter.char, noteIndex: 2 })
-              }),
+              }, [mdIcon('music_note', 18), el('span', { text: 'آواز سنیں' })]),
               el('button', {
                 type: 'button',
                 className: 'secondary-btn urdu',
-                text: '✒️ لکھیں',
                 onClick: () => {
                   ns.state.tracingLetterIndex = idx;
                   ns.state.tracingShapeMode = 'FULL';
                   ns.tracing.resetStrokes();
                   ns.app.navigate('tracing');
                 }
-              })
+              }, [mdIcon('draw', 18), el('span', { text: 'لکھیں' })])
             ])
           ])
         );
@@ -477,7 +528,10 @@ window.Qaida = window.Qaida || {};
               style: { textAlign: 'right', width: '100%' },
               onClick: () => ns.audio.speak({ audioHash: letter.sampleSentenceHash, text: letter.sampleSentenceUrdu, noteIndex: 4 })
             }, [
-              el('div', { className: 'urdu', text: '🔊 مثالی جملہ', style: { fontSize: '0.86rem', fontWeight: '700', color: 'var(--mint-title)' } }),
+              el('div', { className: 'urdu', style: { display: 'inline-flex', alignItems: 'center', gap: '6px', fontSize: '0.86rem', fontWeight: '700', color: 'var(--mint-title)' } }, [
+                mdIcon('volume_up', 16),
+                el('span', { text: 'مثالی جملہ' })
+              ]),
               el('div', { className: 'urdu', text: pickText(letter.sampleSentenceUrdu, letter.sampleSentenceAerab), style: { fontSize: '1.22rem', fontWeight: '700' } })
             ])
           );
@@ -621,7 +675,6 @@ window.Qaida = window.Qaida || {};
       el('button', {
         type: 'button',
         className: 'secondary-btn urdu',
-        text: '✒️',
         style: { minHeight: '36px', padding: '2px 10px' },
         'aria-label': `لکھیں ${label}`,
         onClick: () => {
@@ -630,7 +683,7 @@ window.Qaida = window.Qaida || {};
           ns.tracing.resetStrokes();
           ns.app.navigate('tracing');
         }
-      })
+      }, [mdIcon('draw', 16)])
     ]);
   }
 
@@ -744,26 +797,23 @@ window.Qaida = window.Qaida || {};
               el('button', {
                 type: 'button',
                 className: 'secondary-btn urdu',
-                text: '🔊 لفظ سنیں',
                 onClick: () => ns.audio.speak({ audioHash: puzzle.audioHash, text: puzzle.wordUrdu, noteIndex: 3 })
-              }),
+              }, [mdIcon('volume_up', 18), el('span', { text: 'لفظ سنیں' })]),
               el('button', {
                 type: 'button',
                 className: 'secondary-btn urdu',
-                text: '💡 مدد',
                 disabled: jorhState.solved,
                 onClick: () => {
                   const exp = puzzle.letters[jorhState.selected.length];
                   const t = jorhState.tiles.find((x) => !x.used && x.letter === exp);
                   if (t) { jorhState.hintedUid = t.uid; ns.audio.playMarimba(4); rerender(); }
                 }
-              }),
+              }, [mdIcon('lightbulb', 18), el('span', { text: 'مدد' })]),
               el('button', {
                 type: 'button',
                 className: 'secondary-btn urdu',
-                text: '🔄 دوبارہ',
                 onClick: () => { initJorhPuzzle(jorhState.index, jorhState.isTorh); rerender(); }
-              })
+              }, [mdIcon('refresh', 18), el('span', { text: 'دوبارہ' })])
             ]),
             el('div', { className: 'flex-row' }, [
               solvedBefore ? el('span', { className: 'badge-done urdu', text: '★ حل ہو گیا' }) : null,
@@ -811,20 +861,18 @@ window.Qaida = window.Qaida || {};
               el('button', {
                 type: 'button',
                 className: 'primary-btn urdu',
-                text: '🔊 پورا جملہ سنیں',
                 onClick: () => ns.audio.speak({ audioHash: s.audioHash, text: s.sentenceUrdu, noteIndex: i })
-              }),
+              }, [mdIcon('volume_up', 18), el('span', { text: 'پورا جملہ سنیں' })]),
               el('button', {
                 type: 'button',
                 className: 'secondary-btn urdu',
-                text: read ? '✓ پڑھا جا چکا' : '★ میں نے پڑھ لیا!',
                 onClick: () => {
                   ns.util.markUnique('readSentences', s.id);
                   ns.audio.speakShabash();
                   ns.app.updateChrome();
                   rerender();
                 }
-              })
+              }, [mdIcon(read ? 'check_circle' : 'star', 18), el('span', { text: read ? 'پڑھا جا چکا' : 'میں نے پڑھ لیا!' })])
             ])
           ])
         );
@@ -846,7 +894,6 @@ window.Qaida = window.Qaida || {};
               el('button', {
                 type: 'button',
                 className: playing ? 'danger-btn urdu' : 'primary-btn urdu',
-                text: playing ? '⏹ رکیں' : '🔊 پوری کہانی سنیں',
                 onClick: () => {
                   if (playing) {
                     ns.audio.stopAll();
@@ -869,7 +916,7 @@ window.Qaida = window.Qaida || {};
                     }
                   );
                 }
-              })
+              }, [mdIcon(playing ? 'stop' : 'volume_up', 18), el('span', { text: playing ? 'رکیں' : 'پوری کہانی سنیں' })])
             ])
           ]),
 
@@ -929,14 +976,13 @@ window.Qaida = window.Qaida || {};
           el('button', {
             type: 'button',
             className: 'secondary-btn urdu',
-            text: read ? '✓ کہانی پڑھ لی' : '★ کہانی پڑھ لی!',
             onClick: () => {
               ns.util.markUnique('readStories', story.id);
               ns.audio.speakShabash(d.praise.bohatKhoob.audioHash, '🌟 شاباش! بہت خوب!');
               ns.app.updateChrome();
               rerender();
             }
-          })
+          }, [mdIcon(read ? 'check_circle' : 'star', 18), el('span', { text: read ? 'کہانی پڑھ لی' : 'کہانی پڑھ لی!' })])
         ]);
         wrap.appendChild(storyCard);
       });
@@ -1099,9 +1145,8 @@ window.Qaida = window.Qaida || {};
               el('button', {
                 type: 'button',
                 className: 'secondary-btn urdu',
-                text: '🔊 سب سنیں',
                 onClick: () => ns.audio.speak({ audioHash: rf.audioHash, text: rf.words.map((w) => w.urdu).join('، '), noteIndex: i })
-              })
+              }, [mdIcon('volume_up', 18), el('span', { text: 'سب سنیں' })])
             ]),
             el('div', { className: 'word-token-row' }, rf.words.map((w) =>
               el('button', {

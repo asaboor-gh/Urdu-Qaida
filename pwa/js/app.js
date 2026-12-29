@@ -14,7 +14,7 @@ window.Qaida = window.Qaida || {};
     }
     if (r === 'library') return 'بنیادی خزانہ';
     if (r === 'practice') return ns.state.practiceTab === 1 ? 'گپ شپ' : 'کھیل اور مشق';
-    return ns.state.data?.meta?.appName || 'اُردو قاعدہ';
+    return 'میرا اُردو قاعدہ';
   }
 
   function updateChrome() {
@@ -23,7 +23,9 @@ window.Qaida = window.Qaida || {};
     const starEl = document.getElementById('top-star-count');
     const aerabBtn = document.getElementById('btn-aerab-toggle');
     const soundBtn = document.getElementById('btn-sound-toggle');
-    const soundIcon = document.getElementById('sound-icon');
+    const soundSvg = document.getElementById('sound-icon-svg');
+    const statusCircle = document.getElementById('status-circle');
+    const statusSvg = document.getElementById('status-icon-svg');
     const backBtn = document.getElementById('btn-back-tracing');
 
     if (shell) shell.classList.toggle('tracing-mode', ns.state.route === 'tracing');
@@ -31,7 +33,23 @@ window.Qaida = window.Qaida || {};
     if (starEl) starEl.textContent = ns.util.toUrduDigits(ns.util.totalStars());
     if (aerabBtn) aerabBtn.setAttribute('aria-pressed', String(Boolean(ns.state.progress.showAerab)));
     if (soundBtn) soundBtn.setAttribute('aria-pressed', String(Boolean(ns.state.progress.soundEnabled)));
-    if (soundIcon) soundIcon.textContent = ns.state.progress.soundEnabled ? '🔊' : '🔇';
+    if (soundSvg) {
+      const pathEl = soundSvg.querySelector('path');
+      if (pathEl) {
+        pathEl.setAttribute('d', ns.state.progress.soundEnabled ? ns.util.MD_ICON_PATHS.volume_up : ns.util.MD_ICON_PATHS.volume_off);
+      }
+    }
+    const hasKey = Boolean(ns.util.getApiKey());
+    if (statusCircle) {
+      statusCircle.classList.toggle('status-cloud', hasKey);
+      statusCircle.classList.toggle('status-offline', !hasKey);
+    }
+    if (statusSvg) {
+      const pathEl = statusSvg.querySelector('path');
+      if (pathEl) {
+        pathEl.setAttribute('d', hasKey ? ns.util.MD_ICON_PATHS.cloud : ns.util.MD_ICON_PATHS.verified_user);
+      }
+    }
     if (backBtn) backBtn.classList.toggle('hidden', ns.state.route !== 'tracing');
 
     document.querySelectorAll('.nav-item[data-route]').forEach((btn) => {
@@ -117,7 +135,7 @@ window.Qaida = window.Qaida || {};
 
     // Register offline Service Worker
     if ('serviceWorker' in navigator) {
-      navigator.serviceWorker.register('./sw.js?v=1').catch(() => {});
+      navigator.serviceWorker.register('./sw.js?v=2').catch(() => {});
     }
 
     // Wire top bar & navigation controls

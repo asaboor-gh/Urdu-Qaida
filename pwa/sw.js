@@ -1,19 +1,19 @@
 /* Urdu Qaida (اُردو قاعدہ) — Offline-First Service Worker */
 
-const CACHE_VERSION = 'urdu-qaida-v1';
+const CACHE_VERSION = 'urdu-qaida-v2';
 const SHELL_ASSETS = [
   './',
   './index.html',
-  './styles.css?v=1',
-  './manifest.webmanifest?v=1',
-  './js/state.js?v=1',
-  './js/audio.js?v=1',
-  './js/ai.js?v=1',
-  './js/tracing.js?v=1',
-  './js/games.js?v=1',
-  './js/screens.js?v=1',
-  './js/settings.js?v=1',
-  './js/app.js?v=1',
+  './styles.css?v=2',
+  './manifest.webmanifest?v=2',
+  './js/state.js?v=2',
+  './js/audio.js?v=2',
+  './js/ai.js?v=2',
+  './js/tracing.js?v=2',
+  './js/games.js?v=2',
+  './js/screens.js?v=2',
+  './js/settings.js?v=2',
+  './js/app.js?v=2',
   './data/app_data.json',
   './data/assets_manifest.json',
   './fonts/mehr_nastaliq_web.ttf',

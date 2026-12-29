@@ -33,6 +33,16 @@ jobs:
 
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: "9.3.1"
+
+      - name: Accept Android SDK licenses
+        run: |
+          SDK_ROOT="${ANDROID_HOME:-$ANDROID_SDK_ROOT}"
+          SDKMANAGER="$SDK_ROOT/cmdline-tools/latest/bin/sdkmanager"
+          if [ -x "$SDKMANAGER" ]; then
+            yes | "$SDKMANAGER" --licenses >/dev/null || true
+          fi
 
       - name: Resolve signing mode and version
         id: config
@@ -49,23 +59,39 @@ jobs:
           echo "version_name=${VERSION_NAME}" >> "$GITHUB_OUTPUT"
 
           if [ -n "$RELEASE_KEYSTORE_BASE64" ] && [ -n "$STORE_PASSWORD" ] && [ -n "$KEY_PASSWORD" ]; then
-            echo "$RELEASE_KEYSTORE_BASE64" | base64 --decode > "${RUNNER_TEMP}/upload.jks"
+            if ! printf '%s' "$RELEASE_KEYSTORE_BASE64" | tr -d '[:space:]' | base64 --decode > "${RUNNER_TEMP}/upload.jks"; then
+              echo "::error::RELEASE_KEYSTORE_BASE64 is not valid Base64. Re-encode your keystore with 'base64 -w 0 my-upload-key.jks' and update the GitHub secret."
+              exit 1
+            fi
+            if ! keytool -list -keystore "${RUNNER_TEMP}/upload.jks" -storepass "$STORE_PASSWORD" >/dev/null; then
+              echo "::error::Decoded RELEASE_KEYSTORE_BASE64 is not a valid keystore or STORE_PASSWORD does not match."
+              exit 1
+            fi
             echo "mode=release" >> "$GITHUB_OUTPUT"
             echo "keystore_path=${RUNNER_TEMP}/upload.jks" >> "$GITHUB_OUTPUT"
             echo "gradle_task=:app:assembleRelease" >> "$GITHUB_OUTPUT"
             echo "apk_path=app/build/outputs/apk/release/app-release.apk" >> "$GITHUB_OUTPUT"
           elif [ -n "$DEBUG_KEYSTORE_BASE64" ]; then
-            echo "$DEBUG_KEYSTORE_BASE64" | base64 --decode > debug.keystore
+            if ! printf '%s' "$DEBUG_KEYSTORE_BASE64" | tr -d '[:space:]' | base64 --decode > debug.keystore; then
+              echo "::error::DEBUG_KEYSTORE_BASE64 is not valid Base64. Re-paste the complete Base64 string (with no extra text) into Settings → Secrets and variables → Actions → DEBUG_KEYSTORE_BASE64."
+              exit 1
+            fi
+            if ! keytool -list -keystore debug.keystore -storepass android >/dev/null; then
+              echo "::error::Decoded DEBUG_KEYSTORE_BASE64 is not a valid Android debug keystore (expected password 'android', alias 'androiddebugkey')."
+              exit 1
+            fi
             echo "mode=debug" >> "$GITHUB_OUTPUT"
             echo "gradle_task=:app:assembleDebug" >> "$GITHUB_OUTPUT"
             echo "apk_path=app/build/outputs/apk/debug/app-debug.apk" >> "$GITHUB_OUTPUT"
           elif [ "$ALLOW_EPHEMERAL" = "true" ]; then
-            keytool -genkeypair -v \
+            keytool -genkeypair -noprompt \
               -keystore debug.keystore \
+              -storetype PKCS12 \
               -storepass android \
               -alias androiddebugkey \
               -keypass android \
               -keyalg RSA -keysize 2048 -validity 10000 \
+              -startdate "2024/01/01 00:00:00" \
               -dname "CN=Urdu Qaida Ephemeral,O=Android,C=US"
             echo "mode=ephemeral-debug" >> "$GITHUB_OUTPUT"
             echo "gradle_task=:app:assembleDebug" >> "$GITHUB_OUTPUT"
@@ -79,10 +105,17 @@ jobs:
         env:
           CI_VERSION_CODE: ${{ steps.config.outputs.version_code }}
           CI_VERSION_NAME: ${{ steps.config.outputs.version_name }}
-          KEYSTORE_PATH: ${{ steps.config.outputs.keystore_path }}
+          SIGN_MODE: ${{ steps.config.outputs.mode }}
+          RELEASE_KEYSTORE_PATH: ${{ steps.config.outputs.keystore_path }}
           STORE_PASSWORD: ${{ secrets.STORE_PASSWORD }}
           KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
-        run: ./gradlew ${{ steps.config.outputs.gradle_task }}
+        run: |
+          if [ "$SIGN_MODE" = "release" ] && [ -n "$RELEASE_KEYSTORE_PATH" ]; then
+            export KEYSTORE_PATH="$RELEASE_KEYSTORE_PATH"
+          else
+            unset KEYSTORE_PATH
+          fi
+          gradle ${{ steps.config.outputs.gradle_task }}
 
       - name: Package Urdu-Qaida.apk and version.json
         env:

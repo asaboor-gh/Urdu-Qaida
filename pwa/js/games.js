@@ -3,7 +3,7 @@
 window.Qaida = window.Qaida || {};
 
 (function (ns) {
-  const { el, visualNode, pickText, toUrduDigits } = ns.util;
+  const { el, mdIcon, visualNode, pickText, toUrduDigits } = ns.util;
 
   const QUIZ_MODES = [
     { id: 'MIXED', label: 'ملا جلا', emoji: '🎧' },
@@ -262,9 +262,8 @@ window.Qaida = window.Qaida || {};
           el('button', {
             type: 'button',
             className: 'primary-btn urdu',
-            text: '🔊 دوبارہ سنیں',
             onClick: () => ns.audio.speak({ audioHash: q.audioHash, text: q.text, noteIndex: 3 })
-          }),
+          }, [mdIcon('volume_up', 18), el('span', { text: 'دوبارہ سنیں' })]),
           visualNode(q.hintIconKey, q.hintEmoji, '', 36)
         ]),
         el('div', { className: 'quiz-options' }, q.options.map((opt) => {
@@ -397,10 +396,9 @@ window.Qaida = window.Qaida || {};
         el('button', {
           type: 'button',
           className: 'secondary-btn urdu',
-          text: '🔊 لفظ سنیں',
           style: { alignSelf: 'center' },
           onClick: () => ns.audio.speak({ audioHash: q.audioHash, text: q.wordUrdu, noteIndex: 2 })
-        }),
+        }, [mdIcon('volume_up', 18), el('span', { text: 'لفظ سنیں' })]),
         el('div', { className: 'quiz-options' }, q.options.map((ch) => {
           let cls = 'quiz-option-btn urdu';
           if (st.selectedChar) {
@@ -514,9 +512,8 @@ window.Qaida = window.Qaida || {};
           el('button', {
             type: 'button',
             className: 'secondary-btn urdu',
-            text: '🔊 جملہ سنیں',
             onClick: () => ns.audio.speak({ audioHash: q.audioHash, text: q.full, noteIndex: 3 })
-          })
+          }, [mdIcon('volume_up', 18), el('span', { text: 'جملہ سنیں' })])
         ]),
         el('div', { className: 'puzzle-slots' }, q.target.map((_, idx) =>
           el('span', { className: `puzzle-slot urdu${builtWords[idx] ? ' filled' : ''}`, text: builtWords[idx] || '___' })
@@ -552,10 +549,9 @@ window.Qaida = window.Qaida || {};
           el('button', {
             type: 'button',
             className: 'secondary-btn urdu',
-            text: '↩️ واپس',
             disabled: st.pickedIndices.length === 0 || st.solved,
             onClick: () => { st.pickedIndices.pop(); rerender(); }
-          }),
+          }, [mdIcon('undo', 18), el('span', { text: 'واپس' })]),
           st.solved ? el('button', {
             type: 'button',
             className: 'primary-btn urdu',
@@ -642,10 +638,9 @@ window.Qaida = window.Qaida || {};
       el('button', {
         type: 'button',
         className: 'secondary-btn urdu',
-        text: `🔊 ${pickText(q.obj.promptUrdu, q.obj.promptAerab)}`,
         style: { alignSelf: 'center' },
         onClick: () => ns.audio.speak({ audioHash: q.obj.audioHash, text: q.obj.promptUrdu, noteIndex: 2 })
-      }),
+      }, [mdIcon('volume_up', 18), el('span', { text: pickText(q.obj.promptUrdu, q.obj.promptAerab) })]),
       el('div', { style: { fontSize: '2rem', letterSpacing: '4px', padding: '10px', lineHeight: '1.6' } },
         Array.from({ length: q.target.count }, () => q.obj.emoji).join(' ')
       ),
@@ -798,10 +793,9 @@ window.Qaida = window.Qaida || {};
             el('button', {
               type: 'button',
               className: 'secondary-btn urdu',
-              text: '🔊 سنیں',
               style: { minHeight: '36px', padding: '2px 12px', alignSelf: 'flex-start', fontSize: '0.84rem' },
               onClick: () => ns.audio.speak({ audioHash: m.audioHash, text: m.text, allowGemini: !m.audioHash })
-            })
+            }, [mdIcon('volume_up', 16), el('span', { text: 'سنیں' })])
           ])
         ),
         gameState.chatThinking ? el('div', { className: 'chat-bubble bot urdu', text: '🦜 مٹھو سوچ رہا ہے…' }) : null
@@ -818,15 +812,13 @@ window.Qaida = window.Qaida || {};
         el('button', {
           type: 'button',
           className: `subtab-btn urdu${ns.state.practiceTab === 0 ? ' active' : ''}`,
-          text: '🎯 کھیل اور مشق',
           onClick: () => { ns.state.practiceTab = 0; rerender(); }
-        }),
+        }, [mdIcon('quiz', 18), el('span', { text: 'کھیل اور مشق' })]),
         el('button', {
           type: 'button',
           className: `subtab-btn urdu${ns.state.practiceTab === 1 ? ' active' : ''}`,
-          text: '🦜 گپ شپ',
           onClick: () => { ns.state.practiceTab = 1; rerender(); }
-        })
+        }, [mdIcon('chat', 18), el('span', { text: 'گپ شپ' })])
       ])
     );
 

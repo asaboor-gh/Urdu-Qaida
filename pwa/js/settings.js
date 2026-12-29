@@ -3,9 +3,16 @@
 window.Qaida = window.Qaida || {};
 
 (function (ns) {
-  const { el } = ns.util;
-  const CACHE_NAME = 'urdu-qaida-v1';
+  const { el, mdIcon } = ns.util;
+  const CACHE_NAME = 'urdu-qaida-v2';
   const TIMER_PRESETS = [0, 15, 30, 45, 60];
+
+  function iconHeading(iconName, title) {
+    return el('h3', { style: { display: 'inline-flex', alignItems: 'center', gap: '7px' } }, [
+      mdIcon(iconName, 18),
+      el('span', { text: title })
+    ]);
+  }
 
   const modalState = {
     open: false,
@@ -118,7 +125,7 @@ window.Qaida = window.Qaida || {};
     host.appendChild(
       el('div', { className: 'modal-header' }, [
         el('h2', { id: 'settings-modal-title', text: 'Voice & Parent Settings' }),
-        el('button', { type: 'button', className: 'icon-btn', 'aria-label': 'Close settings', text: '✕', onClick: closeSettings })
+        el('button', { type: 'button', className: 'icon-btn', 'aria-label': 'Close settings', onClick: closeSettings }, [mdIcon('close', 20)])
       ])
     );
 
@@ -163,11 +170,15 @@ window.Qaida = window.Qaida || {};
         type: 'button',
         className: 'primary-btn',
         disabled: modalState.offlineBusy,
-        text: modalState.offlineBusy
-          ? `Saving Offline... ${modalState.offlineDone}/${modalState.offlineTotal} (${pct}%)`
-          : '📥 Save Offline (All Audio & Lessons)',
         onClick: runSaveOffline
-      }),
+      }, [
+        mdIcon('download', 18),
+        el('span', {
+          text: modalState.offlineBusy
+            ? `Saving Offline... ${modalState.offlineDone}/${modalState.offlineTotal} (${pct}%)`
+            : 'Save Offline (All Audio & Lessons)'
+        })
+      ]),
       modalState.offlineTotal > 0 ? el('div', { className: 'progress-bar-track', style: { height: '10px', width: '100%' } }, [
         el('div', { className: 'progress-bar-fill', style: { width: `${pct}%` } })
       ]) : null,
@@ -179,7 +190,6 @@ window.Qaida = window.Qaida || {};
         el('button', {
           type: 'button',
           className: 'secondary-btn',
-          text: '📲 Install App on Device',
           onClick: async () => {
             const promptEvt = ns.state.deferredInstallPrompt;
             if (!promptEvt) return;
@@ -188,7 +198,7 @@ window.Qaida = window.Qaida || {};
             ns.state.deferredInstallPrompt = null;
             renderModal();
           }
-        })
+        }, [mdIcon('install_mobile', 18), el('span', { text: 'Install App on Device' })])
       );
     } else if (!isStandalone) {
       offlineCard.appendChild(
@@ -207,7 +217,7 @@ window.Qaida = window.Qaida || {};
       if (!modalState.showPinPrompt) {
         host.appendChild(
           el('div', { className: 'settings-card' }, [
-            el('h3', { text: '🔒 Parent Settings' }),
+            iconHeading('lock', 'Parent Settings'),
             el('p', {
               className: 'small-muted',
               text: hasPin
@@ -217,13 +227,12 @@ window.Qaida = window.Qaida || {};
             el('button', {
               type: 'button',
               className: 'secondary-btn',
-              text: hasPin ? '🔒 Unlock Parent Settings (PIN)' : '🔒 Set Up Parent PIN & Settings',
               onClick: () => {
                 modalState.showPinPrompt = true;
                 modalState.pinError = '';
                 renderModal();
               }
-            })
+            }, [mdIcon('lock', 17), el('span', { text: hasPin ? 'Unlock Parent Settings (PIN)' : 'Set Up Parent PIN & Settings' })])
           ])
         );
       } else if (!hasPin) {
@@ -244,7 +253,7 @@ window.Qaida = window.Qaida || {};
         });
         host.appendChild(
           el('div', { className: 'settings-card' }, [
-            el('h3', { text: '🛡️ Create a Parent PIN' }),
+            iconHeading('verified_user', 'Create a Parent PIN'),
             el('p', {
               className: 'small-muted',
               text: 'Set a 4–8 digit PIN (stored locally as a salted SHA-256 hash) to unlock Parent Settings, Screen Timer, and optional Gemini API key.'
@@ -299,7 +308,7 @@ window.Qaida = window.Qaida || {};
         });
         host.appendChild(
           el('div', { className: 'settings-card' }, [
-            el('h3', { text: '🔒 Unlock Parent Settings' }),
+            iconHeading('lock', 'Unlock Parent Settings'),
             el('p', { className: 'small-muted', text: 'Enter your Parent PIN to access Daily Screen Timer, Gemini BYOK API Key, and cached AI audio.' }),
             pinInput,
             modalState.pinError ? el('p', { className: 'status-err', text: modalState.pinError }) : null,
@@ -343,7 +352,7 @@ window.Qaida = window.Qaida || {};
       const remSec = Math.max(0, limitSec - (t.usedSecondsToday || 0));
       host.appendChild(
         el('div', { className: 'settings-card' }, [
-          el('h3', { text: '⏱️ Daily App Screen Timer' }),
+          iconHeading('timer', 'Daily App Screen Timer'),
           el('p', {
             className: 'small-muted',
             text: t.limitMinutes > 0
@@ -386,7 +395,7 @@ window.Qaida = window.Qaida || {};
         placeholder: 'Paste your Gemini API key (AIza...)'
       });
       const byokCard = el('div', { className: 'settings-card' }, [
-        el('h3', { text: '🔑 Gemini API Key (Optional BYOK)' }),
+        iconHeading('key', 'Gemini API Key (Optional BYOK)'),
         el('p', {
           className: 'small-muted',
           text: 'Stored strictly in this browser (localStorage) and sent only in the x-goog-api-key header directly to Google Gemini. No developer key is ever bundled.'
@@ -479,7 +488,7 @@ window.Qaida = window.Qaida || {};
 
       // 3c. Parent PIN Management (Change PIN & Lock Now)
       const pinCard = el('div', { className: 'settings-card' }, [
-        el('h3', { text: '🛡️ Parent PIN Protection' }),
+        iconHeading('verified_user', 'Parent PIN Protection'),
         el('p', { className: 'small-muted', text: 'Your salted SHA-256 Parent PIN keeps Screen Timer and Gemini API key controls locked whenever this dialog closes.' })
       ]);
       if (modalState.pinMsg) {
@@ -502,7 +511,6 @@ window.Qaida = window.Qaida || {};
             el('button', {
               type: 'button',
               className: 'secondary-btn',
-              text: '🔒 Lock Now',
               onClick: () => {
                 modalState.parentUnlocked = false;
                 modalState.showPinPrompt = false;
@@ -510,7 +518,7 @@ window.Qaida = window.Qaida || {};
                 modalState.pinError = '';
                 renderModal();
               }
-            })
+            }, [mdIcon('lock', 17), el('span', { text: 'Lock Now' })])
           ])
         );
       } else {

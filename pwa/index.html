@@ -9,36 +9,40 @@
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="default">
   <meta name="apple-mobile-web-app-title" content="اُردو قاعدہ">
-  <link rel="manifest" href="./manifest.webmanifest?v=1">
+  <link rel="manifest" href="./manifest.webmanifest?v=2">
   <link rel="icon" type="image/png" href="./icons/icon-192.png">
   <link rel="apple-touch-icon" href="./icons/icon-192.png">
-  <link rel="stylesheet" href="./styles.css?v=1">
+  <link rel="stylesheet" href="./styles.css?v=2">
 </head>
 <body>
   <div id="app-shell" class="app-shell">
-    <!-- Top App Bar -->
+    <!-- Top App Bar (1:1 Android QaidaTopBar RTL Order & Material 3 Vector Icons) -->
     <header class="top-bar" id="top-bar">
       <div class="top-bar-inner">
         <div class="top-bar-title-group">
           <button type="button" id="btn-back-tracing" class="icon-btn hidden" aria-label="واپس">
-            <span aria-hidden="true">→</span>
+            <svg class="md-icon" viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path fill="currentColor" d="M12 4l-1.41 1.41L16.17 11H4v2h12.17l-5.58 5.59L12 20l8-8z"/></svg>
           </button>
-          <h1 id="top-bar-title" class="top-bar-title urdu">اُردو قاعدہ</h1>
+          <h1 id="top-bar-title" class="top-bar-title urdu">میرا اُردو قاعدہ</h1>
         </div>
         <div class="top-bar-actions">
+          <button type="button" id="btn-aerab-toggle" class="aerab-touch" aria-pressed="true" title="اِعراب دکھائیں یا چھپائیں">
+            <span class="aerab-pill urdu">اِعراب</span>
+          </button>
+          <button type="button" id="btn-open-settings" class="top-circle-touch" aria-label="Voice and Parent Settings">
+            <span class="top-circle status-offline" id="status-circle">
+              <svg class="md-icon" id="status-icon-svg" viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path fill="currentColor" d="M12 1L3 5v6c0 5.55 3.84 10.74 9 12 5.16-1.26 9-6.45 9-12V5l-9-4zm-2 16l-4-4 1.41-1.41L10 14.17l6.59-6.59L18 9l-8 8z"/></svg>
+            </span>
+          </button>
+          <button type="button" id="btn-sound-toggle" class="top-circle-touch" aria-pressed="true" aria-label="آواز">
+            <span class="top-circle sound-circle">
+              <svg class="md-icon" id="sound-icon-svg" viewBox="0 0 24 24" width="19" height="19" aria-hidden="true"><path fill="currentColor" d="M3 9v6h4l5 5V4L7 9H3zm13.5 3c0-1.77-1.02-3.29-2.5-4.03v8.05c1.48-.73 2.5-2.25 2.5-4.02zM14 3.23v2.06c2.89.86 5 3.54 5 6.71s-2.11 5.85-5 6.71v2.06c4.01-.91 7-4.49 7-8.77s-2.99-7.86-7-8.77z"/></svg>
+            </span>
+          </button>
           <span class="star-pill" id="top-star-pill" title="ستارے">
-            <span class="star-icon" aria-hidden="true">★</span>
-            <span id="top-star-count" class="latin-num">۰</span>
+            <svg class="md-icon star-svg" viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><path fill="currentColor" d="M12 17.27L18.18 21l-1.64-7.03L22 9.24l-7.19-.61L12 2 9.19 8.63 2 9.24l5.46 4.73L5.82 21z"/></svg>
+            <span id="top-star-count" class="urdu star-num">۰</span>
           </span>
-          <button type="button" id="btn-aerab-toggle" class="chip-btn" aria-pressed="true" title="اعراب دکھائیں یا چھپائیں">
-            <span class="urdu">اعراب</span>
-          </button>
-          <button type="button" id="btn-sound-toggle" class="icon-btn" aria-pressed="true" aria-label="آواز">
-            <span id="sound-icon" aria-hidden="true">🔊</span>
-          </button>
-          <button type="button" id="btn-open-settings" class="icon-btn" aria-label="Voice and Parent Settings">
-            <span aria-hidden="true">⚙️</span>
-          </button>
         </div>
       </div>
     </header>
@@ -47,23 +51,38 @@
     <div class="app-body">
       <nav class="nav-rail" id="nav-rail" aria-label="اہم مینو">
         <button type="button" class="nav-item active" data-route="home">
-          <span class="nav-icon" aria-hidden="true">🏠</span>
+          <span class="nav-indicator" aria-hidden="true">
+            <svg class="md-icon icon-filled" viewBox="0 0 24 24" width="22" height="22"><path fill="currentColor" d="M10 20v-6h4v6h5v-8h3L12 3 2 12h3v8z"/></svg>
+            <svg class="md-icon icon-outlined" viewBox="0 0 24 24" width="22" height="22"><path fill="currentColor" d="M12 5.69l5 4.5V18h-2v-6H9v6H7v-7.81l5-4.5M12 3L2 12h3v8h6v-6h2v6h6v-8h3L12 3z"/></svg>
+          </span>
           <span class="nav-label urdu">گھر</span>
         </button>
         <button type="button" class="nav-item" data-route="letters">
-          <span class="nav-icon" aria-hidden="true">📖</span>
+          <span class="nav-indicator" aria-hidden="true">
+            <svg class="md-icon icon-filled" viewBox="0 0 24 24" width="22" height="22"><path fill="currentColor" d="M21 5c-1.11-.35-2.33-.5-3.5-.5-1.95 0-4.05.4-5.5 1.5-1.45-1.1-3.55-1.5-5.5-1.5S2.45 4.9 1 6v14.65c0 .25.25.5.5.5.1 0 .15-.05.25-.05C3.1 20.45 5.05 20 6.5 20c1.95 0 4.05.4 5.5 1.5 1.35-.85 3.8-1.5 5.5-1.5 1.65 0 3.35.3 4.75 1.05.1.05.15.05.25.05.25 0 .5-.25.5-.5V6c-.6-.45-1.25-.75-2-1zm0 13.5c-1.1-.35-2.3-.5-3.5-.5-1.7 0-4.15.65-5.5 1.5V8c1.35-.85 3.8-1.5 5.5-1.5 1.2 0 2.4.15 3.5.5v11.5z"/></svg>
+            <svg class="md-icon icon-outlined" viewBox="0 0 24 24" width="22" height="22"><path fill="currentColor" d="M21 5c-1.11-.35-2.33-.5-3.5-.5-1.95 0-4.05.4-5.5 1.5-1.45-1.1-3.55-1.5-5.5-1.5S2.45 4.9 1 6v14.65c0 .25.25.5.5.5.1 0 .15-.05.25-.05C3.1 20.45 5.05 20 6.5 20c1.95 0 4.05.4 5.5 1.5 1.35-.85 3.8-1.5 5.5-1.5 1.65 0 3.35.3 4.75 1.05.1.05.15.05.25.05.25 0 .5-.25.5-.5V6c-.6-.45-1.25-.75-2-1zM3 18.5V7c1.1-.35 2.3-.5 3.5-.5 1.34 0 3.13.41 4.5.99v11.5C9.63 18.41 7.84 18 6.5 18c-1.2 0-2.4.15-3.5.5zm18 0c-1.1-.35-2.3-.5-3.5-.5-1.34 0-3.13.41-4.5.99V7.49c1.37-.59 3.16-.99 4.5-.99 1.2 0 2.4.15 3.5.5v11.5z"/></svg>
+          </span>
           <span class="nav-label urdu">حروف</span>
         </button>
         <button type="button" class="nav-item" data-route="reading">
-          <span class="nav-icon" aria-hidden="true">📚</span>
+          <span class="nav-indicator" aria-hidden="true">
+            <svg class="md-icon icon-filled" viewBox="0 0 24 24" width="22" height="22"><path fill="currentColor" d="M19 1l-5 5v11l5-4.5V1zM1 6v14.65c0 .25.25.5.5.5.1 0 .15-.05.25-.05C3.1 20.45 5.05 20 6.5 20c1.95 0 4.05.4 5.5 1.5V6c-1.45-1.1-3.55-1.5-5.5-1.5S2.45 4.9 1 6zm22 13.5V6c-.6-.45-1.25-.75-2-1v13.5c-1.1-.35-2.3-.5-3.5-.5-1.7 0-4.15.65-5.5 1.5v2c1.35-.85 3.8-1.5 5.5-1.5 1.65 0 3.35.3 4.75 1.05.1.05.15.05.25.05.25 0 .5-.25.5-.5v-1.1z"/></svg>
+            <svg class="md-icon icon-outlined" viewBox="0 0 24 24" width="22" height="22"><path fill="currentColor" d="M21 4.6v2.12c-1.25-.41-2.55-.62-3.5-.62-1.95 0-4.05.4-5.5 1.5-1.45-1.1-3.55-1.5-5.5-1.5S2.45 6.5 1 7.6v14.65c0 .25.25.5.5.5.1 0 .15-.05.25-.05C3.1 22.05 5.05 21.6 6.5 21.6c1.95 0 4.05.4 5.5 1.5 1.35-.85 3.8-1.5 5.5-1.5 1.65 0 3.35.3 4.75 1.05.1.05.15.05.25.05.25 0 .5-.25.5-.5V6c-.6-.45-1.25-.75-2-1.4zM19 1.6l-5 4.5v11l5-4.5v-11zM3 19.6V8.6c1.1-.35 2.3-.5 3.5-.5 1.7 0 4.15.65 5.5 1.5v11c-1.35-.85-3.8-1.5-5.5-1.5-1.2 0-2.4.15-3.5.5z"/></svg>
+          </span>
           <span class="nav-label urdu">پڑھیں</span>
         </button>
         <button type="button" class="nav-item" data-route="library">
-          <span class="nav-icon" aria-hidden="true">🗂️</span>
+          <span class="nav-indicator" aria-hidden="true">
+            <svg class="md-icon icon-filled" viewBox="0 0 24 24" width="22" height="22"><path fill="currentColor" d="M4 6H2v14c0 1.1.9 2 2 2h14v-2H4V6zm16-4H8c-1.1 0-2 .9-2 2v12c0 1.1.9 2 2 2h12c1.1 0 2-.9 2-2V4c0-1.1-.9-2-2-2zm0 10l-2.5-1.5L15 12V4h5v8z"/></svg>
+            <svg class="md-icon icon-outlined" viewBox="0 0 24 24" width="22" height="22"><path fill="currentColor" d="M4 6H2v14c0 1.1.9 2 2 2h14v-2H4V6zm16-4H8c-1.1 0-2 .9-2 2v12c0 1.1.9 2 2 2h12c1.1 0 2-.9 2-2V4c0-1.1-.9-2-2-2zm-3 2v5l-1-.75L15 9V4h2zm3 12H8V4h5v9l3-2.25L19 13V4h1v12z"/></svg>
+          </span>
           <span class="nav-label urdu">خزانہ</span>
         </button>
         <button type="button" class="nav-item" data-route="practice">
-          <span class="nav-icon" aria-hidden="true">🎯</span>
+          <span class="nav-indicator" aria-hidden="true">
+            <svg class="md-icon icon-filled" viewBox="0 0 24 24" width="22" height="22"><path fill="currentColor" d="M4 6H2v14c0 1.1.9 2 2 2h14v-2H4V6zm16-4H8c-1.1 0-2 .9-2 2v12c0 1.1.9 2 2 2h12c1.1 0 2-.9 2-2V4c0-1.1-.9-2-2-2zm-6.49 13.75c-.58 0-1.05-.47-1.05-1.05s.47-1.05 1.05-1.05 1.05.47 1.05 1.05-.47 1.05-1.05 1.05zm1.73-4.61c-.67.45-.88.78-.88 1.46h-1.69c0-1.08.35-1.72 1.18-2.26.64-.43.96-.71.96-1.26 0-.62-.5-1.04-1.21-1.04-.75 0-1.22.43-1.31 1.13h-1.7c.12-1.57 1.3-2.62 3.04-2.62 1.72 0 2.93 1.01 2.93 2.45 0 .93-.44 1.56-1.32 2.14z"/></svg>
+            <svg class="md-icon icon-outlined" viewBox="0 0 24 24" width="22" height="22"><path fill="currentColor" d="M4 6H2v14c0 1.1.9 2 2 2h14v-2H4V6zm16-4H8c-1.1 0-2 .9-2 2v12c0 1.1.9 2 2 2h12c1.1 0 2-.9 2-2V4c0-1.1-.9-2-2-2zm0 14H8V4h12v12zm-6.49-5.84c.41-.73 1.18-1.16 1.63-1.8.48-.68.21-1.94-1.14-1.94-.88 0-1.32.67-1.5 1.23l-1.37-.57C11.51 5.96 12.52 5 13.99 5c1.23 0 2.08.56 2.51 1.26.37.6.58 1.73.01 2.57-.63.93-1.23 1.21-1.56 1.81-.13.24-.18.4-.18 1.18h-1.52c.01-.41-.06-1.08.26-1.66zm-.56 3.79c0-.59.47-1.04 1.05-1.04.59 0 1.04.45 1.04 1.04 0 .58-.44 1.05-1.04 1.05-.58 0-1.05-.47-1.05-1.05z"/></svg>
+          </span>
           <span class="nav-label urdu">مشق</span>
         </button>
       </nav>
@@ -76,26 +95,41 @@
       </main>
     </div>
 
-    <!-- Bottom Navigation Bar (Phones & Compact Windows) -->
+    <!-- Bottom Navigation Bar (Phones & Compact Windows — Exact Android Material 3 Icons) -->
     <nav class="nav-bar" id="nav-bar" aria-label="اہم مینو">
       <button type="button" class="nav-item active" data-route="home">
-        <span class="nav-icon" aria-hidden="true">🏠</span>
+        <span class="nav-indicator" aria-hidden="true">
+          <svg class="md-icon icon-filled" viewBox="0 0 24 24" width="22" height="22"><path fill="currentColor" d="M10 20v-6h4v6h5v-8h3L12 3 2 12h3v8z"/></svg>
+          <svg class="md-icon icon-outlined" viewBox="0 0 24 24" width="22" height="22"><path fill="currentColor" d="M12 5.69l5 4.5V18h-2v-6H9v6H7v-7.81l5-4.5M12 3L2 12h3v8h6v-6h2v6h6v-8h3L12 3z"/></svg>
+        </span>
         <span class="nav-label urdu">گھر</span>
       </button>
       <button type="button" class="nav-item" data-route="letters">
-        <span class="nav-icon" aria-hidden="true">📖</span>
+        <span class="nav-indicator" aria-hidden="true">
+          <svg class="md-icon icon-filled" viewBox="0 0 24 24" width="22" height="22"><path fill="currentColor" d="M21 5c-1.11-.35-2.33-.5-3.5-.5-1.95 0-4.05.4-5.5 1.5-1.45-1.1-3.55-1.5-5.5-1.5S2.45 4.9 1 6v14.65c0 .25.25.5.5.5.1 0 .15-.05.25-.05C3.1 20.45 5.05 20 6.5 20c1.95 0 4.05.4 5.5 1.5 1.35-.85 3.8-1.5 5.5-1.5 1.65 0 3.35.3 4.75 1.05.1.05.15.05.25.05.25 0 .5-.25.5-.5V6c-.6-.45-1.25-.75-2-1zm0 13.5c-1.1-.35-2.3-.5-3.5-.5-1.7 0-4.15.65-5.5 1.5V8c1.35-.85 3.8-1.5 5.5-1.5 1.2 0 2.4.15 3.5.5v11.5z"/></svg>
+          <svg class="md-icon icon-outlined" viewBox="0 0 24 24" width="22" height="22"><path fill="currentColor" d="M21 5c-1.11-.35-2.33-.5-3.5-.5-1.95 0-4.05.4-5.5 1.5-1.45-1.1-3.55-1.5-5.5-1.5S2.45 4.9 1 6v14.65c0 .25.25.5.5.5.1 0 .15-.05.25-.05C3.1 20.45 5.05 20 6.5 20c1.95 0 4.05.4 5.5 1.5 1.35-.85 3.8-1.5 5.5-1.5 1.65 0 3.35.3 4.75 1.05.1.05.15.05.25.05.25 0 .5-.25.5-.5V6c-.6-.45-1.25-.75-2-1zM3 18.5V7c1.1-.35 2.3-.5 3.5-.5 1.34 0 3.13.41 4.5.99v11.5C9.63 18.41 7.84 18 6.5 18c-1.2 0-2.4.15-3.5.5zm18 0c-1.1-.35-2.3-.5-3.5-.5-1.34 0-3.13.41-4.5.99V7.49c1.37-.59 3.16-.99 4.5-.99 1.2 0 2.4.15 3.5.5v11.5z"/></svg>
+        </span>
         <span class="nav-label urdu">حروف</span>
       </button>
       <button type="button" class="nav-item" data-route="reading">
-        <span class="nav-icon" aria-hidden="true">📚</span>
+        <span class="nav-indicator" aria-hidden="true">
+          <svg class="md-icon icon-filled" viewBox="0 0 24 24" width="22" height="22"><path fill="currentColor" d="M19 1l-5 5v11l5-4.5V1zM1 6v14.65c0 .25.25.5.5.5.1 0 .15-.05.25-.05C3.1 20.45 5.05 20 6.5 20c1.95 0 4.05.4 5.5 1.5V6c-1.45-1.1-3.55-1.5-5.5-1.5S2.45 4.9 1 6zm22 13.5V6c-.6-.45-1.25-.75-2-1v13.5c-1.1-.35-2.3-.5-3.5-.5-1.7 0-4.15.65-5.5 1.5v2c1.35-.85 3.8-1.5 5.5-1.5 1.65 0 3.35.3 4.75 1.05.1.05.15.05.25.05.25 0 .5-.25.5-.5v-1.1z"/></svg>
+          <svg class="md-icon icon-outlined" viewBox="0 0 24 24" width="22" height="22"><path fill="currentColor" d="M21 4.6v2.12c-1.25-.41-2.55-.62-3.5-.62-1.95 0-4.05.4-5.5 1.5-1.45-1.1-3.55-1.5-5.5-1.5S2.45 6.5 1 7.6v14.65c0 .25.25.5.5.5.1 0 .15-.05.25-.05C3.1 22.05 5.05 21.6 6.5 21.6c1.95 0 4.05.4 5.5 1.5 1.35-.85 3.8-1.5 5.5-1.5 1.65 0 3.35.3 4.75 1.05.1.05.15.05.25.05.25 0 .5-.25.5-.5V6c-.6-.45-1.25-.75-2-1.4zM19 1.6l-5 4.5v11l5-4.5v-11zM3 19.6V8.6c1.1-.35 2.3-.5 3.5-.5 1.7 0 4.15.65 5.5 1.5v11c-1.35-.85-3.8-1.5-5.5-1.5-1.2 0-2.4.15-3.5.5z"/></svg>
+        </span>
         <span class="nav-label urdu">پڑھیں</span>
       </button>
       <button type="button" class="nav-item" data-route="library">
-        <span class="nav-icon" aria-hidden="true">🗂️</span>
+        <span class="nav-indicator" aria-hidden="true">
+          <svg class="md-icon icon-filled" viewBox="0 0 24 24" width="22" height="22"><path fill="currentColor" d="M4 6H2v14c0 1.1.9 2 2 2h14v-2H4V6zm16-4H8c-1.1 0-2 .9-2 2v12c0 1.1.9 2 2 2h12c1.1 0 2-.9 2-2V4c0-1.1-.9-2-2-2zm0 10l-2.5-1.5L15 12V4h5v8z"/></svg>
+          <svg class="md-icon icon-outlined" viewBox="0 0 24 24" width="22" height="22"><path fill="currentColor" d="M4 6H2v14c0 1.1.9 2 2 2h14v-2H4V6zm16-4H8c-1.1 0-2 .9-2 2v12c0 1.1.9 2 2 2h12c1.1 0 2-.9 2-2V4c0-1.1-.9-2-2-2zm-3 2v5l-1-.75L15 9V4h2zm3 12H8V4h5v9l3-2.25L19 13V4h1v12z"/></svg>
+        </span>
         <span class="nav-label urdu">خزانہ</span>
       </button>
       <button type="button" class="nav-item" data-route="practice">
-        <span class="nav-icon" aria-hidden="true">🎯</span>
+        <span class="nav-indicator" aria-hidden="true">
+          <svg class="md-icon icon-filled" viewBox="0 0 24 24" width="22" height="22"><path fill="currentColor" d="M4 6H2v14c0 1.1.9 2 2 2h14v-2H4V6zm16-4H8c-1.1 0-2 .9-2 2v12c0 1.1.9 2 2 2h12c1.1 0 2-.9 2-2V4c0-1.1-.9-2-2-2zm-6.49 13.75c-.58 0-1.05-.47-1.05-1.05s.47-1.05 1.05-1.05 1.05.47 1.05 1.05-.47 1.05-1.05 1.05zm1.73-4.61c-.67.45-.88.78-.88 1.46h-1.69c0-1.08.35-1.72 1.18-2.26.64-.43.96-.71.96-1.26 0-.62-.5-1.04-1.21-1.04-.75 0-1.22.43-1.31 1.13h-1.7c.12-1.57 1.3-2.62 3.04-2.62 1.72 0 2.93 1.01 2.93 2.45 0 .93-.44 1.56-1.32 2.14z"/></svg>
+          <svg class="md-icon icon-outlined" viewBox="0 0 24 24" width="22" height="22"><path fill="currentColor" d="M4 6H2v14c0 1.1.9 2 2 2h14v-2H4V6zm16-4H8c-1.1 0-2 .9-2 2v12c0 1.1.9 2 2 2h12c1.1 0 2-.9 2-2V4c0-1.1-.9-2-2-2zm0 14H8V4h12v12zm-6.49-5.84c.41-.73 1.18-1.16 1.63-1.8.48-.68.21-1.94-1.14-1.94-.88 0-1.32.67-1.5 1.23l-1.37-.57C11.51 5.96 12.52 5 13.99 5c1.23 0 2.08.56 2.51 1.26.37.6.58 1.73.01 2.57-.63.93-1.23 1.21-1.56 1.81-.13.24-.18.4-.18 1.18h-1.52c.01-.41-.06-1.08.26-1.66zm-.56 3.79c0-.59.47-1.04 1.05-1.04.59 0 1.04.45 1.04 1.04 0 .58-.44 1.05-1.04 1.05-.58 0-1.05-.47-1.05-1.05z"/></svg>
+        </span>
         <span class="nav-label urdu">مشق</span>
       </button>
     </nav>
@@ -119,13 +153,13 @@
     </div>
   </div>
 
-  <script defer src="./js/state.js?v=1"></script>
-  <script defer src="./js/audio.js?v=1"></script>
-  <script defer src="./js/ai.js?v=1"></script>
-  <script defer src="./js/tracing.js?v=1"></script>
-  <script defer src="./js/games.js?v=1"></script>
-  <script defer src="./js/screens.js?v=1"></script>
-  <script defer src="./js/settings.js?v=1"></script>
-  <script defer src="./js/app.js?v=1"></script>
+  <script defer src="./js/state.js?v=2"></script>
+  <script defer src="./js/audio.js?v=2"></script>
+  <script defer src="./js/ai.js?v=2"></script>
+  <script defer src="./js/tracing.js?v=2"></script>
+  <script defer src="./js/games.js?v=2"></script>
+  <script defer src="./js/screens.js?v=2"></script>
+  <script defer src="./js/settings.js?v=2"></script>
+  <script defer src="./js/app.js?v=2"></script>
 </body>
 </html>

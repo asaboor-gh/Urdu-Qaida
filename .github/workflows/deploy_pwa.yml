@@ -34,15 +34,27 @@ jobs:
 
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: "9.3.1"
+
+      - name: Accept Android SDK licenses
+        run: |
+          SDK_ROOT="${ANDROID_HOME:-$ANDROID_SDK_ROOT}"
+          SDKMANAGER="$SDK_ROOT/cmdline-tools/latest/bin/sdkmanager"
+          if [ -x "$SDKMANAGER" ]; then
+            yes | "$SDKMANAGER" --licenses >/dev/null || true
+          fi
 
       - name: Export single-source PWA data from Kotlin
-        run: ./gradlew :app:testDebugUnitTest --tests com.example.PwaDataExporterTest
+        run: gradle :app:testDebugUnitTest --tests com.example.PwaDataExporterTest
 
       - name: Assemble offline PWA bundle
         run: python3 scripts/build_pwa.py --out pwa_dist
 
       - name: Configure GitHub Pages
         uses: actions/configure-pages@v5
+        with:
+          enablement: true
 
       - name: Upload GitHub Pages artifact
         uses: actions/upload-pages-artifact@v3

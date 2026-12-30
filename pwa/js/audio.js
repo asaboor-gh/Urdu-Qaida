@@ -158,10 +158,74 @@ window.Qaida = window.Qaida || {};
     return buffer;
   }
 
+  const BASE_URDU_SPEECH_STYLE =
+    "Native Pakistani Urdu (ur-PK) children's teacher voice; warm, calm, clear articulation.";
+
+  function buildUrduSpeechStyle(text) {
+    if (!text) return BASE_URDU_SPEECH_STYLE;
+    const notes = [];
+    if (/پ(?!\u0651?\u06BE)/.test(text)) {
+      notes.push('پ is strictly unaspirated bilabial [p] like p in spin with zero puff of air (never English [pʰ] or پھ)');
+    }
+    const hasTay = /ت(?!\u0651?\u06BE)/.test(text);
+    const hasToay = text.includes('ط');
+    if (hasTay || hasToay) {
+      const tag = [hasTay ? 'ت' : '', hasToay ? 'ط' : ''].filter(Boolean).join('/');
+      notes.push(`${tag} is strictly unaspirated soft dental [t̪] with tongue against upper teeth and zero puff of air (never English [tʰ] or تھ)`);
+    }
+    if (/ٹ(?!\u0651?\u06BE)/.test(text)) {
+      notes.push('ٹ is strictly unaspirated retroflex [ʈ] with zero puff of air (never English [tʰ] or ٹھ)');
+    }
+    if (/ک(?!\u0651?\u06BE)/.test(text)) {
+      notes.push('ک is strictly unaspirated velar [k] like k in skin with zero puff of air (never English [kʰ] or کھ)');
+    }
+    if (/چ(?!\u0651?\u06BE)/.test(text)) {
+      notes.push('چ is strictly unaspirated palatal affricate [tʃ] with zero breathiness (never چھ)');
+    }
+    if (text.includes('ق')) {
+      notes.push('ق is unaspirated uvular [q] from the back of the throat (never English [kʰ])');
+    }
+    if (text.includes('ث')) {
+      notes.push('ث is crisp Urdu [s] identical to س (never English th [θ])');
+    }
+    if (text.includes('ذ')) {
+      notes.push('ذ is crisp Urdu [z] identical to ز (never English th [ð])');
+    }
+    if (notes.length === 0) return BASE_URDU_SPEECH_STYLE;
+    if (/[بپتٹجچدڈکگ]\u0651?\u06BE/.test(text)) {
+      notes.push('keep clear breathy aspiration only on consonants written with do-chashmi he (ھ)');
+    }
+    return `${BASE_URDU_SPEECH_STYLE} Strictly native Pakistani Urdu consonants without English aspiration: ${notes.join('; ')}.`;
+  }
+
+  function buildGeminiTtsBody(text, model) {
+    const supportsMetadata = !String(model).toLowerCase().startsWith('gemini-2.5');
+    const part = { text };
+    if (supportsMetadata) {
+      part.speechMetadata = { style: buildUrduSpeechStyle(text) };
+    }
+    const speechConfig = {
+      voiceConfig: {
+        prebuiltVoiceConfig: { voiceName: 'Aoede' }
+      }
+    };
+    if (supportsMetadata) {
+      speechConfig.languageCode = 'ur-PK';
+    }
+    return {
+      contents: [{ role: 'user', parts: [part] }],
+      generationConfig: {
+        responseModalities: ['AUDIO'],
+        speechConfig
+      }
+    };
+  }
+
   async function synthesizeAndCacheGeminiTts(text, token) {
     const key = ns.util.getApiKey();
     if (!key || !ns.state.settings.useGeminiTts) return null;
-    const cacheKey = `tts:${text.trim()}`;
+    const cleanText = text.trim();
+    const cacheKey = `tts_v2:${cleanText}`;
     const cached = await ns.util.idbGetClip(cacheKey);
     if (cached && cached.data) {
       return cached.data;
@@ -171,17 +235,6 @@ window.Qaida = window.Qaida || {};
       'gemini-3.8-flash-tts',
       'gemini-2.5-flash-preview-tts'
     ];
-    const body = {
-      contents: [{ parts: [{ text }] }],
-      generationConfig: {
-        responseModalities: ['AUDIO'],
-        speechConfig: {
-          voiceConfig: {
-            prebuiltVoiceConfig: { voiceName: 'Aoede' }
-          }
-        }
-      }
-    };
     for (const model of ttsModels) {
       if (token !== playbackToken) return null;
       try {
@@ -193,7 +246,7 @@ window.Qaida = window.Qaida || {};
               'Content-Type': 'application/json',
               'x-goog-api-key': key
             },
-            body: JSON.stringify(body)
+            body: JSON.stringify(buildGeminiTtsBody(cleanText, model))
           }
         );
         if (!res.ok) {

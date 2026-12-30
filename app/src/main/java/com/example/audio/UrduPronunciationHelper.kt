@@ -995,4 +995,93 @@ object UrduPronunciationHelper {
         val cleaned = wordUrdu.trim().trimEnd('۔', '،', '؟', '!')
         return romanWordMap[cleaned] ?: cleaned
     }
+
+    const val URDU_LANGUAGE_CODE = "ur-PK"
+    const val STYLE_VERSION_DEFAULT = 1
+    const val STYLE_VERSION_ASPIRATION_FIX = 2
+
+    const val BASE_URDU_SPEECH_STYLE =
+        "Native Pakistani Urdu (ur-PK) children's teacher voice; warm, calm, clear articulation."
+
+    // Plain unaspirated Urdu stops/affricates that are NOT followed by do-chashmi he (ھ),
+    // accounting for an optional intervening tashdeed (\u0651) as in پَتّھَر or اَچّھی.
+    private val unaspiratedPayRegex = Regex("پ(?!\\u0651?\\u06BE)")
+    private val unaspiratedTayRegex = Regex("ت(?!\\u0651?\\u06BE)")
+    private val unaspiratedTtayRegex = Regex("ٹ(?!\\u0651?\\u06BE)")
+    private val unaspiratedKaafRegex = Regex("ک(?!\\u0651?\\u06BE)")
+    private val unaspiratedChayRegex = Regex("چ(?!\\u0651?\\u06BE)")
+    private val aspiratedDigraphRegex = Regex("[بپتٹجچدڈکگ]\\u0651?\\u06BE")
+
+    /**
+     * Returns the ordered list of Urdu consonants present in [vocalizedUrdu] that are prone to
+     * English-style aspiration (پ، ت، ٹ، ط، ک، چ، ق) or English/Arabic fricative drift (ث، ذ).
+     */
+    fun aspirationAuditLetters(vocalizedUrdu: String): List<String> {
+        if (vocalizedUrdu.isBlank()) return emptyList()
+        val found = mutableListOf<String>()
+        if (unaspiratedPayRegex.containsMatchIn(vocalizedUrdu)) found.add("پ")
+        if (unaspiratedTayRegex.containsMatchIn(vocalizedUrdu)) found.add("ت")
+        if (unaspiratedTtayRegex.containsMatchIn(vocalizedUrdu)) found.add("ٹ")
+        if ('ط' in vocalizedUrdu) found.add("ط")
+        if (unaspiratedKaafRegex.containsMatchIn(vocalizedUrdu)) found.add("ک")
+        if (unaspiratedChayRegex.containsMatchIn(vocalizedUrdu)) found.add("چ")
+        if ('ق' in vocalizedUrdu) found.add("ق")
+        if ('ث' in vocalizedUrdu) found.add("ث")
+        if ('ذ' in vocalizedUrdu) found.add("ذ")
+        return found
+    }
+
+    /**
+     * True when [vocalizedUrdu] contains at least one consonant requiring Urdu non-aspiration
+     * or articulation metadata (pure aspirated bhaari words like پھول return false).
+     */
+    fun needsUrduAspirationFix(vocalizedUrdu: String): Boolean =
+        aspirationAuditLetters(vocalizedUrdu).isNotEmpty()
+
+    /**
+     * Manifest style revision for [vocalizedUrdu] so offline audio bundlers only regenerate
+     * clips affected by the Urdu consonant aspiration/articulation fix.
+     */
+    fun speechStyleVersion(vocalizedUrdu: String): Int =
+        if (needsUrduAspirationFix(vocalizedUrdu)) STYLE_VERSION_ASPIRATION_FIX else STYLE_VERSION_DEFAULT
+
+    /**
+     * Builds concise, targeted pronunciation metadata for Gemini TTS `speechMetadata.style`.
+     * Never injected into `parts[].text` — the spoken transcript remains 100% verbatim Urdu.
+     */
+    fun buildSpeechStyleMetadata(vocalizedUrdu: String): String {
+        val letters = aspirationAuditLetters(vocalizedUrdu)
+        if (letters.isEmpty()) return BASE_URDU_SPEECH_STYLE
+
+        val notes = mutableListOf<String>()
+        if ("پ" in letters) {
+            notes.add("پ is strictly unaspirated bilabial [p] like p in spin with zero puff of air (never English [pʰ] or پھ)")
+        }
+        if ("ت" in letters || "ط" in letters) {
+            val tag = listOfNotNull("ت".takeIf { it in letters }, "ط".takeIf { it in letters }).joinToString("/")
+            notes.add("$tag is strictly unaspirated soft dental [t̪] with tongue against upper teeth and zero puff of air (never English [tʰ] or تھ)")
+        }
+        if ("ٹ" in letters) {
+            notes.add("ٹ is strictly unaspirated retroflex [ʈ] with zero puff of air (never English [tʰ] or ٹھ)")
+        }
+        if ("ک" in letters) {
+            notes.add("ک is strictly unaspirated velar [k] like k in skin with zero puff of air (never English [kʰ] or کھ)")
+        }
+        if ("چ" in letters) {
+            notes.add("چ is strictly unaspirated palatal affricate [tʃ] with zero breathiness (never چھ)")
+        }
+        if ("ق" in letters) {
+            notes.add("ق is unaspirated uvular [q] from the back of the throat (never English [kʰ])")
+        }
+        if ("ث" in letters) {
+            notes.add("ث is crisp Urdu [s] identical to س (never English th [θ])")
+        }
+        if ("ذ" in letters) {
+            notes.add("ذ is crisp Urdu [z] identical to ز (never English th [ð])")
+        }
+        if (aspiratedDigraphRegex.containsMatchIn(vocalizedUrdu)) {
+            notes.add("keep clear breathy aspiration only on consonants written with do-chashmi he (ھ)")
+        }
+        return "$BASE_URDU_SPEECH_STYLE Strictly native Pakistani Urdu consonants without English aspiration: ${notes.joinToString("; ")}."
+    }
 }

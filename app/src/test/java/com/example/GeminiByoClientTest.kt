@@ -267,15 +267,59 @@ class GeminiByoClientTest {
     }
 
     @Test
-    fun `tts request body sends verbatim vocalized Urdu without English instruction prefix`() {
+    fun `tts request body sends verbatim vocalized Urdu and puts aspiration guidance strictly in metadata`() {
         val body = GeminiByoClient.buildTtsRequestBody("پانی صاف پینا چاہیے۔")
-        val text = body.getJSONArray("contents")
-            .getJSONObject(0)
-            .getJSONArray("parts")
-            .getJSONObject(0)
-            .getString("text")
+        val content = body.getJSONArray("contents").getJSONObject(0)
+        assertEquals("user", content.getString("role"))
+        val part = content.getJSONArray("parts").getJSONObject(0)
+        val text = part.getString("text")
         assertFalse(text.contains("Read", ignoreCase = true))
         assertEquals("پانی صاف پینا چاہیے۔", text)
+
+        val style = part.getJSONObject("speechMetadata").getString("style")
+        assertTrue(style.contains("پ is strictly unaspirated"))
+        assertTrue(style.contains("چ is strictly unaspirated"))
+        assertFalse(style.contains("ث is crisp"))
+
+        val speechConfig = body.getJSONObject("generationConfig").getJSONObject("speechConfig")
+        assertEquals("ur-PK", speechConfig.getString("languageCode"))
+
+        val legacyBody = GeminiByoClient.buildTtsRequestBody("پانی صاف پینا چاہیے۔", includeSpeechMetadata = false)
+        val legacyPart = legacyBody.getJSONArray("contents").getJSONObject(0).getJSONArray("parts").getJSONObject(0)
+        assertEquals("پانی صاف پینا چاہیے۔", legacyPart.getString("text"))
+        assertFalse(legacyPart.has("speechMetadata"))
+        assertFalse(legacyBody.getJSONObject("generationConfig").getJSONObject("speechConfig").has("languageCode"))
+    }
+
+    @Test
+    fun `urdu aspiration audit flags plain unaspirated consonants and skips pure bhaari or unaffected clips`() {
+        val u = com.example.audio.UrduPronunciationHelper
+        assertTrue(u.needsUrduAspirationFix("پانی"))
+        assertTrue(u.needsUrduAspirationFix("تِتلی"))
+        assertTrue(u.needsUrduAspirationFix("ٹَماٹَر"))
+        assertTrue(u.needsUrduAspirationFix("طوطا"))
+        assertTrue(u.needsUrduAspirationFix("کِتاب"))
+        assertTrue(u.needsUrduAspirationFix("چاند"))
+        assertTrue(u.needsUrduAspirationFix("قَلَم"))
+        assertTrue(u.needsUrduAspirationFix("ثَمَر"))
+        assertTrue(u.needsUrduAspirationFix("ذَرّہ"))
+
+        // Mixed plain + aspirated digraph (پَتّھَر): plain پ flagged, aspirated تّھ excluded from plain ت
+        assertEquals(listOf("پ"), u.aspirationAuditLetters("پَتّھَر"))
+        assertTrue(u.buildSpeechStyleMetadata("پَتّھَر").contains("do-chashmi he"))
+
+        // Pure aspirated bhaari words and unaffected words must stay styleVersion 1 (not needlessly regenerated)
+        assertFalse(u.needsUrduAspirationFix("پھول"))
+        assertFalse(u.needsUrduAspirationFix("تھیلی"))
+        assertFalse(u.needsUrduAspirationFix("ٹھَنڈا"))
+        assertFalse(u.needsUrduAspirationFix("کھانا"))
+        assertFalse(u.needsUrduAspirationFix("اَچّھی"))
+        assertFalse(u.needsUrduAspirationFix("آم"))
+        assertFalse(u.needsUrduAspirationFix("اَنار"))
+        assertFalse(u.needsUrduAspirationFix("گُلاب"))
+        assertFalse(u.needsUrduAspirationFix("شاباش!"))
+        assertEquals(u.STYLE_VERSION_DEFAULT, u.speechStyleVersion("پھول"))
+        assertEquals(u.STYLE_VERSION_ASPIRATION_FIX, u.speechStyleVersion("پانی"))
     }
 
     @Test

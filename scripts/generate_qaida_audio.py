@@ -36,10 +36,15 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 DEFAULT_MANIFEST = ROOT / "scripts" / "qaida_audio_manifest.json"
+DEFAULT_REVISIONS = ROOT / "scripts" / "qaida_audio_revisions.json"
 DEFAULT_OUTPUT_DIR = ROOT / "app" / "src" / "main" / "assets" / "qaida_audio"
 BATCH_STATE_FILE = ROOT / "scripts" / ".qaida_batch_job.json"
 DEFAULT_MODEL = "gemini-3.8-flash-tts"
 DEFAULT_VOICE = "Aoede"
+DEFAULT_LANGUAGE_CODE = "ur-PK"
+BASE_URDU_SPEECH_STYLE = (
+    "Native Pakistani Urdu (ur-PK) children's teacher voice; warm, calm, clear articulation."
+)
 SUPPORTED_EXTS = (".m4a", ".ogg", ".mp3", ".wav")
 RATE_RE = re.compile(r"rate=(\d+)")
 RETRY_SECONDS_RE = re.compile(r"(?:retry\s+in\s+|\"retryDelay\"\s*:\s*\")(\d+(?:\.\d+)?)s", re.IGNORECASE)
@@ -49,28 +54,79 @@ class QuotaExhaustedError(RuntimeError):
     """Raised when the API key has exhausted its daily or plan quota."""
 
 
-def build_tts_request_payload(voice: str, vocalized_urdu: str) -> dict:
+def supports_speech_metadata(model: str) -> bool:
+    return not model.lower().startswith("gemini-2.5")
+
+
+def build_tts_request_payload(
+    voice: str,
+    vocalized_urdu: str,
+    speech_style: str | None = None,
+    language_code: str = DEFAULT_LANGUAGE_CODE,
+    model: str = DEFAULT_MODEL,
+) -> dict:
+    use_metadata = supports_speech_metadata(model)
+    part: dict = {"text": vocalized_urdu}
+    if use_metadata:
+        style_text = (speech_style or "").strip() or BASE_URDU_SPEECH_STYLE
+        part["speechMetadata"] = {"style": style_text}
+    speech_config: dict = {
+        "voiceConfig": {
+            "prebuiltVoiceConfig": {
+                "voiceName": voice,
+            }
+        }
+    }
+    if use_metadata and language_code:
+        speech_config["languageCode"] = language_code
     return {
         "contents": [
             {
-                "parts": [
-                    {
-                        "text": vocalized_urdu
-                    }
-                ]
+                "role": "user",
+                "parts": [part],
             }
         ],
         "generationConfig": {
             "responseModalities": ["AUDIO"],
-            "speechConfig": {
-                "voiceConfig": {
-                    "prebuiltVoiceConfig": {
-                        "voiceName": voice,
-                    }
-                }
-            },
+            "speechConfig": speech_config,
         },
     }
+
+
+def load_revisions(path: Path) -> dict:
+    if path.exists():
+        try:
+            data = json.loads(path.read_text(encoding="utf-8"))
+            if isinstance(data, dict) and isinstance(data.get("clips"), dict):
+                return data
+        except Exception:
+            pass
+    return {"defaultVoice": DEFAULT_VOICE, "clips": {}}
+
+
+def save_revisions(path: Path, revisions: dict) -> None:
+    clips = revisions.get("clips") or {}
+    normalized = {
+        "defaultVoice": revisions.get("defaultVoice", DEFAULT_VOICE),
+        "clips": {k: clips[k] for k in sorted(clips.keys())},
+    }
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(json.dumps(normalized, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+
+
+def get_clip_revision(revisions: dict, clip_hash: str) -> tuple[int, str]:
+    default_voice = str(revisions.get("defaultVoice") or DEFAULT_VOICE)
+    rec = (revisions.get("clips") or {}).get(clip_hash)
+    if isinstance(rec, dict):
+        return int(rec.get("v", 1)), str(rec.get("voice") or default_voice)
+    if isinstance(rec, int):
+        return rec, default_voice
+    return 1, default_voice
+
+
+def record_clip_revision(revisions: dict, clip_hash: str, style_version: int, voice: str) -> None:
+    clips = revisions.setdefault("clips", {})
+    clips[clip_hash] = {"v": int(style_version), "voice": voice}
 
 
 def extract_pcm_from_response(raw: dict) -> tuple[bytes, int] | None:
@@ -144,11 +200,19 @@ def synthesize_pcm(
     model: str,
     voice: str,
     vocalized_urdu: str,
+    speech_style: str | None = None,
+    language_code: str = DEFAULT_LANGUAGE_CODE,
     timeout_s: int = 35,
     max_retries: int = 3,
 ) -> tuple[bytes, int]:
     url = f"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent"
-    payload = build_tts_request_payload(voice, vocalized_urdu)
+    payload = build_tts_request_payload(
+        voice=voice,
+        vocalized_urdu=vocalized_urdu,
+        speech_style=speech_style,
+        language_code=language_code,
+        model=model,
+    )
     data = json.dumps(payload, ensure_ascii=False).encode("utf-8")
 
     for attempt in range(max_retries + 1):
@@ -626,11 +690,16 @@ def process_batch_result_item(
 def run_batch_mode(
     api_key: str,
     args: argparse.Namespace,
-    pending: list[tuple[dict, Path]],
+    pending: list[tuple[dict, Path, str]],
     skipped: int,
+    language_code: str,
+    revisions: dict,
+    manifest_style_versions: dict[str, int],
 ) -> int:
     batch_name: str | None = None
     ordered_keys: list[str] = []
+    batch_voice = args.voice
+    batch_style_versions: dict[str, int] = dict(manifest_style_versions)
     out_fmt = args.format
 
     if args.batch_resume is not None:
@@ -642,6 +711,10 @@ def run_batch_mode(
                 saved = {}
         batch_name = args.batch_resume if args.batch_resume != "__AUTO__" else saved.get("batch_name")
         ordered_keys = saved.get("keys") or []
+        if saved.get("voice"):
+            batch_voice = str(saved["voice"])
+        if isinstance(saved.get("style_versions"), dict):
+            batch_style_versions.update({k: int(v) for k, v in saved["style_versions"].items()})
         if not args.format_explicit and saved.get("format"):
             out_fmt = str(saved["format"])
         if not batch_name:
@@ -652,25 +725,34 @@ def run_batch_mode(
                 file=sys.stderr,
             )
             return 1
-        print(f"Resuming Gemini Batch job: {batch_name} (format={out_fmt})")
+        print(f"Resuming Gemini Batch job: {batch_name} (format={out_fmt}, voice={batch_voice})")
     else:
         if not pending:
-            print("Nothing to do — all selected clips are already generated!")
+            print("Nothing to do — all selected clips are already up to date!")
             return 0
         lines = []
         ordered_keys = []
-        for entry, _ in pending:
+        submitted_versions: dict[str, int] = {}
+        for entry, _, _ in pending:
             clip_hash = entry["hash"]
             ordered_keys.append(clip_hash)
+            submitted_versions[clip_hash] = int(entry.get("styleVersion", 1))
             lines.append(
                 json.dumps(
                     {
                         "key": clip_hash,
-                        "request": build_tts_request_payload(args.voice, entry["vocalized"]),
+                        "request": build_tts_request_payload(
+                            voice=args.voice,
+                            vocalized_urdu=entry["vocalized"],
+                            speech_style=entry.get("speechStyle"),
+                            language_code=language_code,
+                            model=args.model,
+                        ),
                     },
                     ensure_ascii=False,
                 )
             )
+        batch_style_versions.update(submitted_versions)
         jsonl_bytes = ("\n".join(lines) + "\n").encode("utf-8")
         display_name = f"urdu-qaida-{len(pending)}-clips"
 
@@ -690,6 +772,7 @@ def run_batch_mode(
                     "format": out_fmt,
                     "count": len(ordered_keys),
                     "keys": ordered_keys,
+                    "style_versions": submitted_versions,
                     "submitted_at": time.strftime("%Y-%m-%d %H:%M:%S"),
                 },
                 indent=2,
@@ -745,6 +828,7 @@ def run_batch_mode(
                     if ok:
                         generated += 1
                         total_bytes += size
+                        record_clip_revision(revisions, msg, batch_style_versions.get(msg, 1), batch_voice)
                         if trimmed:
                             trimmed_count += 1
                         if generated % 50 == 0:
@@ -760,6 +844,7 @@ def run_batch_mode(
             if ok:
                 generated += 1
                 total_bytes += size
+                record_clip_revision(revisions, msg, batch_style_versions.get(msg, 1), batch_voice)
                 if trimmed:
                     trimmed_count += 1
             else:
@@ -768,8 +853,11 @@ def run_batch_mode(
         print(f"ERROR: Batch succeeded but no responsesFile or inlinedResponses found: {str(status)[:400]}", file=sys.stderr)
         return 1
 
+    if generated > 0:
+        save_revisions(args.revisions, revisions)
+
     print(
-        f"\nBatch complete! Encoded {generated} new clip(s) ({total_bytes / (1024 * 1024):.2f} MB), "
+        f"\nBatch complete! Encoded {generated} clip(s) ({total_bytes / (1024 * 1024):.2f} MB), "
         f"cleaned static tail on {trimmed_count}, skipped {skipped}, failed {len(failed_items)}."
     )
     if failed_items:
@@ -777,7 +865,7 @@ def run_batch_mode(
             print(f"  FAILED: {msg}")
         if len(failed_items) > 10:
             print(f"  ... and {len(failed_items) - 10} more")
-        print("Re-run with --batch (or normal mode) to retry only the missing clips.")
+        print("Re-run with --batch (or normal mode) to retry only the remaining clips.")
         return 1
 
     BATCH_STATE_FILE.unlink(missing_ok=True)
@@ -857,6 +945,8 @@ def refresh_manifest_via_gradle() -> bool:
 def main() -> int:
     parser = argparse.ArgumentParser(description="Generate bundled Gemini Urdu Qaida audio clips.")
     parser.add_argument("--manifest", type=Path, default=DEFAULT_MANIFEST)
+    parser.add_argument("--revisions", type=Path, default=DEFAULT_REVISIONS,
+                        help="JSON file tracking generated styleVersion and voice per clip hash")
     parser.add_argument("--out", type=Path, default=DEFAULT_OUTPUT_DIR)
     parser.add_argument(
         "--model",
@@ -871,11 +961,13 @@ def main() -> int:
     parser.add_argument("--hash", action="append", dest="hashes", default=None,
                         help="Only generate clips matching hash prefix (repeatable)")
     parser.add_argument("--limit", type=int, default=0,
-                        help="Max number of NEW clips to generate in this run (0 = all)")
+                        help="Max number of NEW/updated clips to generate in this run (0 = all)")
     parser.add_argument("--delay", type=float, default=0.5,
                         help="Seconds to pause between synchronous API calls to stay polite with rate limits")
     parser.add_argument("--force", action="store_true",
-                        help="Re-generate clips even if an audio file already exists for that hash")
+                        help="Re-generate clips even if an up-to-date audio file already exists for that hash")
+    parser.add_argument("--skip-style-upgrades", action="store_true",
+                        help="Only generate missing clips; ignore styleVersion pronunciation upgrades on existing clips")
     parser.add_argument("--recheck-clipped", action="store_true",
                         help="Also queue existing clips whose waveform ends abruptly (old over-trimming)")
     parser.add_argument("--refresh", action="store_true",
@@ -905,7 +997,7 @@ def main() -> int:
         print(f"ERROR: Manifest not found at {args.manifest}", file=sys.stderr)
         return 1
 
-    if args.format in ("m4a", "ogg") and not shutil.which("ffmpeg"):
+    if not args.dry_run and args.format in ("m4a", "ogg") and not shutil.which("ffmpeg"):
         print(
             f"ERROR: ffmpeg is required for --format {args.format}.\n"
             "Install ffmpeg (e.g. 'brew install ffmpeg', 'winget install ffmpeg', or 'sudo apt install ffmpeg'),\n"
@@ -915,8 +1007,11 @@ def main() -> int:
         return 1
 
     manifest = json.loads(args.manifest.read_text(encoding="utf-8"))
+    language_code = str(manifest.get("languageCode") or DEFAULT_LANGUAGE_CODE)
     all_entries = manifest.get("entries", [])
     valid_hashes = {e["hash"].lower() for e in all_entries if "hash" in e}
+    manifest_style_versions = {e["hash"]: int(e.get("styleVersion", 1)) for e in all_entries if "hash" in e}
+    revisions = load_revisions(args.revisions)
 
     if args.prune and args.out.exists():
         pruned = 0
@@ -928,6 +1023,11 @@ def main() -> int:
                     else:
                         p.unlink(missing_ok=True)
                     pruned += 1
+        if not args.dry_run and revisions.get("clips"):
+            revisions["clips"] = {
+                k: v for k, v in revisions["clips"].items() if k.lower() in valid_hashes
+            }
+            save_revisions(args.revisions, revisions)
         print(f"Orphaned clips {'found' if args.dry_run else 'pruned'}: {pruned}")
 
     entries = all_entries
@@ -938,34 +1038,70 @@ def main() -> int:
         prefixes = tuple(h.lower() for h in args.hashes)
         entries = [e for e in entries if e.get("hash", "").lower().startswith(prefixes)]
 
-    pending = []
+    pending: list[tuple[dict, Path, str]] = []
     skipped = 0
-    recheck_queued = 0
+    reason_counts = {
+        "missing": 0,
+        "style_upgrade": 0,
+        "voice_change": 0,
+        "abrupt_tail": 0,
+        "forced": 0,
+    }
     for entry in entries:
-        out_path = args.out / f"{entry['hash']}.{args.format}"
-        existing = None if args.force else find_existing_clip(args.out, entry["hash"])
-        if existing is not None and args.recheck_clipped and clip_has_abrupt_ending(existing, entry["hash"]):
-            recheck_queued += 1
-            existing = None
-        if existing is not None:
+        clip_hash = entry["hash"]
+        out_path = args.out / f"{clip_hash}.{args.format}"
+        required_v = int(entry.get("styleVersion", 1))
+        existing = find_existing_clip(args.out, clip_hash)
+        reason: str | None = None
+        if args.force:
+            reason = "forced"
+        elif existing is None:
+            reason = "missing"
+        else:
+            recorded_v, recorded_voice = get_clip_revision(revisions, clip_hash)
+            if recorded_voice != args.voice:
+                reason = "voice_change"
+            elif not args.skip_style_upgrades and required_v > recorded_v:
+                reason = "style_upgrade"
+            elif args.recheck_clipped and clip_has_abrupt_ending(existing, clip_hash):
+                reason = "abrupt_tail"
+
+        if reason is None:
             skipped += 1
         else:
-            pending.append((entry, out_path))
+            reason_counts[reason] += 1
+            pending.append((entry, out_path, reason))
 
     if args.limit > 0:
         pending = pending[: args.limit]
 
     print(f"Manifest entries selected: {len(entries)}")
-    print(f"Already generated (skipped): {skipped}")
-    if args.recheck_clipped:
-        print(f"Re-queued from abrupt-tail scan: {recheck_queued}")
+    print(f"Already up to date (skipped): {skipped}")
+    if reason_counts["missing"]:
+        print(f"  Queued (missing audio): {reason_counts['missing']}")
+    if reason_counts["style_upgrade"]:
+        print(f"  Queued (targeted Urdu aspiration/pronunciation fix): {reason_counts['style_upgrade']}")
+    if reason_counts["voice_change"]:
+        print(f"  Queued (voice change to {args.voice}): {reason_counts['voice_change']}")
+    if reason_counts["abrupt_tail"]:
+        print(f"  Queued (abrupt-tail scan): {reason_counts['abrupt_tail']}")
+    if reason_counts["forced"]:
+        print(f"  Queued (--force): {reason_counts['forced']}")
     mode_label = "BATCH API (50% cost)" if (args.batch or args.batch_resume is not None) else "sync"
-    print(f"To generate now: {len(pending)}  (mode={mode_label}, model={args.model}, voice={args.voice}, format={args.format})")
+    print(
+        f"To generate now: {len(pending)}  "
+        f"(mode={mode_label}, model={args.model}, voice={args.voice}, lang={language_code}, format={args.format})"
+    )
     print(f"Output directory: {args.out}")
 
     if args.dry_run:
-        for entry, out_path in pending[:15]:
-            print(f"  [{entry.get('category', 'general')}] {out_path.name}  <=  {entry['vocalized']}")
+        for entry, out_path, reason in pending[:15]:
+            print(
+                f"  [{reason}] [{entry.get('category', 'general')}] {out_path.name}  "
+                f"<=  {entry['vocalized']}"
+            )
+            if entry.get("speechStyle"):
+                print(f"      style: {entry['speechStyle']}")
         if len(pending) > 15:
             print(f"  ... and {len(pending) - 15} more")
         return 0
@@ -982,23 +1118,40 @@ def main() -> int:
         return 1
 
     if args.batch or args.batch_resume is not None:
-        return run_batch_mode(api_key, args, pending, skipped)
+        return run_batch_mode(
+            api_key,
+            args,
+            pending,
+            skipped,
+            language_code,
+            revisions,
+            manifest_style_versions,
+        )
 
     if not pending:
-        print("Nothing to do — all selected clips are already generated!")
+        print("Nothing to do — all selected clips are already up to date!")
         return 0
 
     generated = 0
     failed = []
     total_bytes = 0
     stopped_by_quota = False
-    for idx, (entry, out_path) in enumerate(pending, start=1):
-        label = f"[{idx}/{len(pending)}] ({entry.get('category', 'general')}) {entry['vocalized'][:40]}"
+    for idx, (entry, out_path, reason) in enumerate(pending, start=1):
+        label = f"[{idx}/{len(pending)}] ({reason}/{entry.get('category', 'general')}) {entry['vocalized'][:40]}"
         print(f"{label} ... ", end="", flush=True)
         try:
-            pcm, sample_rate = synthesize_pcm(api_key, args.model, args.voice, entry["vocalized"])
+            pcm, sample_rate = synthesize_pcm(
+                api_key=api_key,
+                model=args.model,
+                voice=args.voice,
+                vocalized_urdu=entry["vocalized"],
+                speech_style=entry.get("speechStyle"),
+                language_code=language_code,
+            )
             pcm, trimmed_burst = clean_tts_pcm(pcm, sample_rate)
             encode_audio(pcm, sample_rate, out_path, args.format)
+            record_clip_revision(revisions, entry["hash"], int(entry.get("styleVersion", 1)), args.voice)
+            save_revisions(args.revisions, revisions)
             size = out_path.stat().st_size
             total_bytes += size
             generated += 1
@@ -1015,7 +1168,7 @@ def main() -> int:
         if idx < len(pending) and args.delay > 0:
             time.sleep(args.delay)
 
-    print(f"\nDone! Generated {generated} new clip(s) ({total_bytes / (1024 * 1024):.2f} MB), skipped {skipped}, failed {len(failed)}.")
+    print(f"\nDone! Generated {generated} clip(s) ({total_bytes / (1024 * 1024):.2f} MB), skipped {skipped}, failed {len(failed)}.")
     if stopped_by_quota:
         print(
             "\nStopped early because your Gemini API key hit its synchronous daily request cap (RPD).\n"

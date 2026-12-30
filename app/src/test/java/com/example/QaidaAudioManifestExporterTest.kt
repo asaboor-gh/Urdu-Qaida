@@ -2,6 +2,7 @@ package com.example
 
 import com.example.audio.GeminiTtsCache
 import com.example.audio.LocalUrduAiEngine
+import com.example.audio.UrduPronunciationHelper
 import com.example.data.HarkatType
 import com.example.data.LongVowelType
 import com.example.data.QaidaPracticeGamesContent
@@ -18,7 +19,14 @@ import java.io.File
  */
 class QaidaAudioManifestExporterTest {
 
-    private data class Entry(val category: String, val raw: String, val vocalized: String, val hash: String)
+    private data class Entry(
+        val category: String,
+        val raw: String,
+        val vocalized: String,
+        val hash: String,
+        val styleVersion: Int,
+        val speechStyle: String
+    )
 
     @Test
     fun exportBundledAudioManifest() {
@@ -30,7 +38,9 @@ class QaidaAudioManifestExporterTest {
             val vocalized = GeminiTtsCache.normalizeKey(clean)
             if (vocalized.isBlank()) return
             val hash = GeminiTtsCache.hashForNormalizedKey(vocalized)
-            byHash.putIfAbsent(hash, Entry(category, clean, vocalized, hash))
+            val styleVersion = UrduPronunciationHelper.speechStyleVersion(vocalized)
+            val speechStyle = UrduPronunciationHelper.buildSpeechStyleMetadata(vocalized)
+            byHash.putIfAbsent(hash, Entry(category, clean, vocalized, hash, styleVersion, speechStyle))
         }
 
         // 1. Praise & common phrases
@@ -200,15 +210,20 @@ class QaidaAudioManifestExporterTest {
 
         val json = buildString {
             append("{\n")
-            append("  \"version\": 1,\n")
+            append("  \"version\": 2,\n")
             append("  \"cacheKeyPrefix\": \"aoede_v1_\",\n")
             append("  \"voice\": \"Aoede\",\n")
+            append("  \"languageCode\": \"${UrduPronunciationHelper.URDU_LANGUAGE_CODE}\",\n")
             append("  \"model\": \"gemini-3.8-flash-tts\",\n")
             append("  \"count\": ${byHash.size},\n")
             append("  \"entries\": [\n")
             val entries = byHash.values.toList()
             entries.forEachIndexed { idx, e ->
-                append("    {\"hash\":\"${e.hash}\",\"category\":\"${jsonEscape(e.category)}\",\"text\":\"${jsonEscape(e.raw)}\",\"vocalized\":\"${jsonEscape(e.vocalized)}\"}")
+                append(
+                    "    {\"hash\":\"${e.hash}\",\"category\":\"${jsonEscape(e.category)}\"," +
+                        "\"text\":\"${jsonEscape(e.raw)}\",\"vocalized\":\"${jsonEscape(e.vocalized)}\"," +
+                        "\"styleVersion\":${e.styleVersion},\"speechStyle\":\"${jsonEscape(e.speechStyle)}\"}"
+                )
                 if (idx < entries.lastIndex) append(',')
                 append('\n')
             }

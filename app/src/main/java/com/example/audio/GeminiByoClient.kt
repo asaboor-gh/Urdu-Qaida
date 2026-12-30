@@ -413,8 +413,8 @@ class GeminiByoClient {
         val cleanKey = apiKey.trim()
         val cleanText = urduText.trim()
         if (cleanKey.isBlank() || cleanText.isBlank()) return@withContext null
-        val body = buildTtsRequestBody(cleanText)
         val primaryModel = activeTtsModels().first()
+        val body = buildTtsRequestBody(cleanText, includeSpeechMetadata = supportsSpeechMetadata(primaryModel))
         when (val res = executePostCancellable(primaryModel, cleanKey, body, connectTimeoutMs = 6_000, readTimeoutMs = 16_000)) {
             is HttpResult.Ok -> parseTtsAudio(res.body)?.takeIf { it.pcmBytes.isNotEmpty() }?.let { raw ->
                 preferredTtsModel = primaryModel
@@ -440,13 +440,13 @@ class GeminiByoClient {
         val cleanText = urduText.trim()
         if (cleanKey.isBlank() || cleanText.isBlank()) return@withContext GeminiTtsResult.Unavailable
 
-        val body = buildTtsRequestBody(cleanText)
         var sawQuota = false
         var sawNetwork = false
         var emittedAnyChunk = false
 
         // Try streaming on the active primary TTS model first for fastest time-to-first-audio.
         val primaryModel = activeTtsModels().first()
+        val body = buildTtsRequestBody(cleanText, includeSpeechMetadata = supportsSpeechMetadata(primaryModel))
         val streamOutcome = executeTtsStreamCancellable(
             model = primaryModel,
             apiKey = cleanKey,
@@ -493,7 +493,8 @@ class GeminiByoClient {
         val cleanText = urduText.trim()
         if (cleanKey.isBlank() || cleanText.isBlank()) return@withContext GeminiTtsResult.Unavailable
 
-        val body = buildTtsRequestBody(cleanText)
+        val bodyWithMetadata = buildTtsRequestBody(cleanText, includeSpeechMetadata = true)
+        val bodyLegacy = buildTtsRequestBody(cleanText, includeSpeechMetadata = false)
         var sawQuota = false
         var sawNetwork = false
         // Try once, then perform a single quiet retry for transient glitches before surfacing a warning.
@@ -508,6 +509,7 @@ class GeminiByoClient {
                 if (!coroutineContext.isActive) {
                     throw CancellationException("Gemini TTS cancelled before model attempt")
                 }
+                val body = if (supportsSpeechMetadata(model)) bodyWithMetadata else bodyLegacy
                 when (val res = executePostCancellable(model, cleanKey, body, connectTimeoutMs = 6_000, readTimeoutMs = 16_000)) {
                     is HttpResult.Ok -> {
                         val audio = parseTtsAudio(res.body)
@@ -1344,37 +1346,47 @@ class GeminiByoClient {
                 )
         }
 
-        internal fun buildTtsRequestBody(urduText: String): JSONObject {
+        internal fun supportsSpeechMetadata(model: String): Boolean =
+            !model.lowercase().startsWith("gemini-2.5")
+
+        internal fun buildTtsRequestBody(
+            urduText: String,
+            includeSpeechMetadata: Boolean = true,
+            voiceName: String = "Aoede"
+        ): JSONObject {
             val vocalized = UrduPronunciationHelper.vocalizeForTts(urduText)
+            val part = JSONObject().put("text", vocalized)
+            if (includeSpeechMetadata) {
+                part.put(
+                    "speechMetadata",
+                    JSONObject().put("style", UrduPronunciationHelper.buildSpeechStyleMetadata(vocalized))
+                )
+            }
+            val speechConfig = JSONObject()
+                .put(
+                    "voiceConfig",
+                    JSONObject().put(
+                        "prebuiltVoiceConfig",
+                        JSONObject().put("voiceName", voiceName)
+                    )
+                )
+            if (includeSpeechMetadata) {
+                speechConfig.put("languageCode", UrduPronunciationHelper.URDU_LANGUAGE_CODE)
+            }
             return JSONObject()
                 .put(
                     "contents",
                     JSONArray().put(
-                        JSONObject().put(
-                            "parts",
-                            JSONArray().put(
-                                JSONObject().put(
-                                    "text",
-                                    vocalized
-                                )
-                            )
-                        )
+                        JSONObject()
+                            .put("role", "user")
+                            .put("parts", JSONArray().put(part))
                     )
                 )
                 .put(
                     "generationConfig",
                     JSONObject()
                         .put("responseModalities", JSONArray().put("AUDIO"))
-                        .put(
-                            "speechConfig",
-                            JSONObject().put(
-                                "voiceConfig",
-                                JSONObject().put(
-                                    "prebuiltVoiceConfig",
-                                    JSONObject().put("voiceName", "Aoede")
-                                )
-                            )
-                        )
+                        .put("speechConfig", speechConfig)
                 )
         }
 
